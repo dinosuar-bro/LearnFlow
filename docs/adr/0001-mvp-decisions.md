@@ -203,8 +203,22 @@
 - 2026-12-20（M2）：整体复审；若主链路受阻，按计划书 7.3 裁剪；
 - 任一供应商/数据库/鉴权方案变更时，新开 ADR，不直接改写本文件。
 
-## 7. 变更记录
+## 7. P1 实施补充（2026-12-06）
+
+以下为 Q1 落地时的实现细节，不改变本 ADR 的选型结论：
+
+- 使用 Prisma **7.10.1** 与 `@prisma/adapter-better-sqlite3`。Prisma 7 的 `prisma-client` 生成器要求自定义输出目录，客户端生成到 `apps/server/src/generated/prisma`，不入库，由 `prisma generate` 重建。
+- 生成器设置 `moduleFormat = "esm"`、`importFileExtension = "js"`，与 server 的 NodeNext 编译兼容。
+- 数据源 URL 由 `apps/server/prisma.config.ts` 提供；CLI 与运行时都按 `apps/server` 解析相对路径，并在 `src/config/env.ts` 归一化为绝对路径，避免两套数据库文件。
+- `better-sqlite3` 默认关闭外键；`createPrismaClient` 在连接后执行 `PRAGMA foreign_keys = ON`，保证迁移中的 `ON DELETE CASCADE` / `SET NULL` 生效。
+- Prisma schema 无法声明 CHECK 约束；`status`、`review_state`、长度与范围由 `packages/shared` 常量与 service 层校验，数据库保留外键、唯一约束与索引。这是对 ER 文档“可下沉则下沉”的务实取舍，若后续要求数据库强约束，新增迁移单独评估。
+- seed 使用固定 UUID，先查聚合根再事务写入，重复执行不产生重复行；P1 先写入演示数据供 P2～P4 联调，P6 再补充验收素材。
+- 数据库测试使用 `apps/server/.tmp-tests/`（gitignore）：Windows 下 Prisma schema engine 无法在系统临时目录创建 SQLite 文件。
+- 开发服务使用 `node --watch --import tsx`：实测 `tsx watch` 在 `pnpm -r --parallel` 下子进程不绑定端口。
+
+## 8. 变更记录
 
 | 日期 | 变更 | 决策人 |
 | --- | --- | --- |
 | 2026-12-06 | 初版：确认 Q1～Q8 与前端状态管理 | 项目负责人 |
+| 2026-12-06 | P1 实施补充：Prisma 7 驱动适配器、外键 pragma、CHECK 取舍、seed 与测试目录 | 项目负责人 |

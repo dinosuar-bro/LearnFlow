@@ -6,16 +6,15 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P0 决策与工程底座已落地**：
+**P1 工程底座与数据层已完成**（2026-12-06）：
 
-- 选型与范围决策见 [`docs/adr/0001-mvp-decisions.md`](docs/adr/0001-mvp-decisions.md)；
-- pnpm workspace、TypeScript strict、ESLint、Prettier、EditorConfig；
-- GitHub Actions 质量门禁（typecheck / lint / build / test）；
-- server / web / shared 三个 workspace 包的最小可构建骨架；
-- `apps/*/.env.example` 环境变量模板；
-- 远端 `dev` 已建立；分支保护规则见 [`docs/repo-governance.md`](docs/repo-governance.md)，需仓库管理员在 GitHub 设置中开启。
+- `packages/shared`：Recording / Transcript / KnowledgePoint / Todo / Flashcard DTO、统一错误码、状态枚举、分页与文本上限；
+- `apps/server`：Prisma 7 + SQLite（`better-sqlite3` 驱动适配器）、6 张表与 `0001_init` 迁移、幂等 seed、5 个仓储骨架；
+- `apps/server`：Express 5 应用、requestId、结构化日志、CORS 白名单、统一错误体、`/api/v1/health`；
+- `apps/web`：Ant Design 主题、路由、布局、404 页、HTTP 客户端与错误码中文映射；
+- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，6 个测试覆盖契约、迁移、seed、级联删除、健康检查与错误体。
 
-P1 将接入共享 DTO、Prisma schema/migration、Express 健康检查、AntD 布局与路由。完整排期见 [`docs/developments.md`](docs/developments.md)。
+下一步 P2 接入录音上传、列表、详情、删除与 Range 播放。完整排期见 [`docs/developments.md`](docs/developments.md)，P1 实施记录见 [`docs/implementation/p1-foundation.md`](docs/implementation/p1-foundation.md)。
 
 ## 环境要求
 
@@ -34,54 +33,112 @@ P1 将接入共享 DTO、Prisma schema/migration、Express 健康检查、AntD �
 
 ```powershell
 pnpm install
+
 Copy-Item apps/server/.env.example apps/server/.env
 Copy-Item apps/web/.env.example apps/web/.env
 
-pnpm typecheck
-pnpm lint
-pnpm build
+pnpm db:migrate
+pnpm db:seed
+
 pnpm dev
 ```
 
-`pnpm dev` 在 P0 阶段只启动前端壳（<http://localhost:5173>）；P1 接入后端后同时启动前后端。
+启动后：
+
+- 前端：<http://localhost:5173>
+- 后端健康检查：<http://127.0.0.1:3000/api/v1/health>，返回 `{ "data": { "status": "ok" } }`
+- 前端通过 Vite 代理访问 `/api/v1`，开发时不需要额外配置 CORS。
+
+`pnpm dev` 会先构建 `packages/shared`，再并行启动 shared 监听、server（Node `--watch` + `tsx`）与 web（Vite）。
+
+> 未复制 `.env` 也能启动：`DATABASE_URL` 默认解析到仓库根目录 `data/learnflow.db`，`UPLOAD_DIR` 默认解析到 `storage/`。复制模板便于后续配置 ASR/LLM。
 
 ## 常用脚本
 
-| 命令                                        | 说明                             |
-| ------------------------------------------- | -------------------------------- |
-| `pnpm dev`                                  | 并行启动各包的 dev 脚本          |
-| `pnpm build`                                | 按依赖顺序构建全部 workspace     |
-| `pnpm typecheck`                            | 全量 TypeScript 检查             |
-| `pnpm lint`                                 | ESLint 检查                      |
-| `pnpm test`                                 | 运行各包测试（P1 起接入 Vitest） |
-| `pnpm format`                               | Prettier 写入格式                |
-| `pnpm format:check`                         | Prettier 检查格式                |
-| `pnpm --filter @learnflow/web dev`          | 只启动前端                       |
-| `pnpm --filter @learnflow/server typecheck` | 只检查后端                       |
+| 命令                                        | 说明                                               |
+| ------------------------------------------- | -------------------------------------------------- |
+| `pnpm dev`                                  | 构建 shared 后并行启动前后端与 shared 监听         |
+| `pnpm build`                                | 按依赖顺序构建全部 workspace                       |
+| `pnpm typecheck`                            | 先构建 shared，再做全量 TypeScript 检查            |
+| `pnpm lint`                                 | ESLint 检查                                        |
+| `pnpm test`                                 | 运行各包 Vitest 测试                               |
+| `pnpm db:generate`                          | 生成 Prisma Client                                 |
+| `pnpm db:migrate`                           | 应用已提交的迁移（`prisma migrate deploy`）        |
+| `pnpm db:seed`                              | 写入幂等演示数据                                   |
+| `pnpm db:reset`                             | **清空数据库并重放迁移**，仅本地使用               |
+| `pnpm format` / `pnpm format:check`         | Prettier 写入 / 检查                               |
+| `pnpm --filter @learnflow/web dev`          | 只启动前端                                         |
+| `pnpm --filter @learnflow/server dev`       | 只启动后端                                         |
+| `pnpm --filter @learnflow/server db:seed`   | 只执行 seed                                        |
+| `pnpm --filter @learnflow/server db:migrate:dev -- --name <name>` | 开发期修改 schema 后生成新迁移 |
 
 ## 目录结构
 
 ```text
 LearnFlow/
 ├─ apps/
-│  ├─ web/          # React + Vite + AntD + TailwindCSS + TanStack Query
-│  └─ server/       # Express + TypeScript + Prisma（P1 接入）
+│  ├─ web/                  # React + Vite + AntD + TailwindCSS + TanStack Query
+│  │  └─ src/
+│  │     ├─ api/            # 接口函数
+│  │     ├─ layouts/        # 应用布局
+│  │     ├─ lib/            # HTTP 客户端、错误码中文映射
+│  │     ├─ pages/          # 页面
+│  │     ├─ router.tsx      # 路由与 404
+│  │     └─ theme.ts        # AntD 主题
+│  └─ server/
+│     ├─ prisma/            # schema、migrations、seed 入口
+│     ├─ prisma.config.ts   # Prisma CLI 配置（数据源、迁移、seed）
+│     └─ src/
+│        ├─ config/         # 环境变量与路径解析
+│        ├─ db/             # Prisma 客户端、迁移测试、seed 实现
+│        ├─ lib/            # AppError、结构化日志
+│        ├─ middleware/     # requestId、CORS、错误处理、请求日志
+│        ├─ repositories/   # 唯一接触 Prisma 的数据访问层
+│        └─ routes/         # 只做参数校验与调用 service
 ├─ packages/
-│  └─ shared/       # 前后端共享 DTO、错误码、枚举
+│  └─ shared/               # 前后端共享 DTO、错误码、枚举、上限
 ├─ docs/
-│  ├─ adr/          # 架构决策记录
-│  ├─ requirements/ # 需求规格、DFD、ER 图
-│  └─ prototype/    # 界面原型
-├─ storage/         # 上传音频（gitignore）
-└─ data/            # SQLite 文件（gitignore）
+│  ├─ adr/                  # 架构决策记录
+│  ├─ implementation/       # 各阶段实施记录
+│  ├─ requirements/         # 需求规格、DFD、ER 图
+│  └─ prototype/            # 界面原型
+├─ storage/                 # 上传音频（gitignore）
+└─ data/                    # SQLite 文件（gitignore）
 ```
+
+## P1 数据层与接口约定
+
+- **主键**：应用生成 UUID v7 字符串（`uuid` 的 `v7()`）；不使用自增整数。
+- **字段命名**：数据库 `snake_case`，接口 DTO `camelCase`；时间统一 UTC，接口返回 ISO 8601。
+- **枚举**：数据库存字符串，取值由 `packages/shared` 的联合类型约束，便于后续迁移 MySQL。
+- **访问约束**：路由不写业务；外部调用只放 `providers/`；Prisma 只出现在 `repositories/` 与 `db/`。
+- **错误体**：失败统一 `{ error: { code, message, details? } }`；错误码与 HTTP 状态映射在 `packages/shared/src/errors.ts`。
+- **成功体**：`{ data }`，列表可附 `{ meta: { nextCursor, hasMore } }`。
+- **迁移**：`apps/server/prisma/migrations/<timestamp>_0001_init`，只追加、不改已应用迁移。
+- **seed**：固定 ID 写入一条演示录音/转写/知识点/待办/卡片，重复执行不重复写入；`P6` 会补充验收数据。
+- **生成客户端**：`apps/server/src/generated/prisma` 不入库，由 `prisma generate` 重建（`typecheck` / `build` / `test` / `dev` 前自动执行）。
 
 ## 数据与密钥
 
 - 真实 `.env` 永不入库；只提交 `.env.example`。
 - ASR / LLM 密钥只从服务端 `process.env` 读取，不进入前端 bundle、日志与错误响应。
 - `storage/`、`data/`、`*.db` 均被 gitignore。
-- 日志不得记录音频内容、转写全文或卡片内容。
+- 日志为 JSON 结构化输出，记录 requestId/method/path/status/durationMs；不记录音频、转写全文或卡片内容。
+- MVP 只绑定 `127.0.0.1`，不做公网部署；任何公网暴露前必须先补鉴权。
+
+## 测试与质量门禁
+
+```powershell
+pnpm typecheck
+pnpm lint
+pnpm build
+pnpm test
+```
+
+- 共享契约测试：错误码映射、状态枚举、音频上限、错误体识别；
+- 数据库测试：空库迁移 → seed → 重复 seed 幂等 → 查询 → 删除知识点置空来源 → 删除录音级联清理；
+- HTTP 测试：健康检查、requestId 透传、404、非法 JSON、CORS 白名单；
+- 前端页面验证：本机启动 `pnpm dev` 后打开 <http://localhost:5173>，健康检查显示「正常」，访问不存在的路径显示 404 页面。
 
 ## 分支与提交
 
@@ -90,10 +147,11 @@ LearnFlow/
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-当前仓库的远端配置见 `git remote -v`；分支保护与 PR 规则需在 GitHub 仓库设置中启用。
+当前 P1 三个分支（`feature/shared-contracts`、`feature/db-schema`、`chore/app-foundation`）已在本地按 Squash 方式合入 `dev`；远端推送与 PR 需在可访问 GitHub 的环境执行。
 
 ## 相关文档
 
+- [P1 实施记录](docs/implementation/p1-foundation.md)
 - [三周 MVP 开发计划](docs/developments.md)
 - [软件需求规格说明书](docs/requirements/03-软件需求规格说明书.md)
 - [ER 图与数据模型](docs/requirements/02-ER图.md)

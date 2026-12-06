@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：待评审。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准。
+> 状态：P1 已实施（2026-12-06），P2 待开始。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1 交付与偏差见 `docs/implementation/p1-foundation.md`。
 
 ---
 
@@ -263,36 +263,40 @@ git push -u origin dev
 
 ### 4.2 P1：工程底座与数据层（D1～D3，12/07～12/09）
 
+**实际完成：2026-12-06（较计划提前一天）。** 交付与偏差见 `docs/implementation/p1-foundation.md`。
+
 **目标**：让前后端都能启动、共享类型可用、数据库可从空库迁移、健康检查可访问。
 
 **任务**
 
-- [ ] 定义共享 DTO：Recording、Transcript、TranscriptSegment、KnowledgePoint、Todo、Flashcard、分页、错误体；
-- [ ] 定义错误码枚举：`VALIDATION_ERROR`、`PAYLOAD_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`NOT_FOUND`、`CONFLICT`、`RANGE_NOT_SATISFIABLE`、`ASR_FAILED`、`LLM_FAILED`、`PROCESSING_FAILED`、`INTERNAL_ERROR`；
-- [ ] 建 6 张表、外键、唯一约束、索引；主键字符串 UUID v7；字段 `snake_case`；
-- [ ] 写 migration 与 seed；空库可重建，seed 幂等；
-- [ ] repository 层封装所有 ORM 调用；业务代码不拼裸 SQL；
-- [ ] server 基础：`app.ts`、错误中间件、requestId、logger、健康检查；
-- [ ] web 基础：AntD 主题、布局、路由、HTTP 客户端、错误码到中文提示的映射；
-- [ ] 写迁移测试：空库 → 建表 → seed → 查询。
+- [x] 定义共享 DTO：Recording、Transcript、TranscriptSegment、KnowledgePoint、Todo、Flashcard、分页、错误体；
+- [x] 定义错误码枚举：`VALIDATION_ERROR`、`PAYLOAD_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`NOT_FOUND`、`CONFLICT`、`RANGE_NOT_SATISFIABLE`、`ASR_FAILED`、`LLM_FAILED`、`PROCESSING_FAILED`、`INTERNAL_ERROR`；
+- [x] 建 6 张表、外键、唯一约束、索引；主键字符串 UUID v7；字段 `snake_case`；
+- [x] 写 migration 与 seed；空库可重建，seed 幂等；
+- [x] repository 层封装所有 ORM 调用；业务代码不拼裸 SQL；
+- [x] server 基础：`app.ts`、错误中间件、requestId、logger、健康检查；
+- [x] web 基础：AntD 主题、布局、路由、HTTP 客户端、错误码到中文提示的映射；
+- [x] 写迁移测试：空库 → 建表 → seed → 查询。
 
 **文件与分支**
 
 | 分支 | 文件/目录 | 提交内容 | 合并到 |
 | --- | --- | --- | --- |
 | `feature/shared-contracts` | `packages/shared/src/index.ts`、`packages/shared/src/types/{recording,transcript,learning,api}.ts`、`packages/shared/src/errors.ts`、`packages/shared/src/constants.ts`、`packages/shared/src/__tests__/contracts.test.ts` | DTO、错误码、枚举、分页类型 | `dev` |
-| `feature/db-schema` | `apps/server/src/db/client.ts`、`apps/server/src/db/schema.ts`（或 `prisma/schema.prisma`）、`apps/server/src/db/migrations/0001_init.*`、`apps/server/src/db/seed.ts`、`apps/server/src/repositories/{recording,transcript,knowledge-point,todo,flashcard}.repository.ts`、`apps/server/src/db/__tests__/migration.test.ts` | 6 张表、迁移、seed、repository 骨架 | `dev` |
-| `chore/app-foundation` | `apps/server/src/{index.ts,app.ts,config/env.ts}`、`apps/server/src/middleware/{error-handler,request-id}.ts`、`apps/server/src/lib/logger.ts`、`apps/server/src/routes/index.ts`、`apps/server/src/routes/health.routes.ts`、`apps/web/{index.html,vite.config.ts,tailwind.config.ts,postcss.config.js}`、`apps/web/src/{main.tsx,App.tsx,router.tsx}`、`apps/web/src/layouts/AppLayout.tsx`、`apps/web/src/lib/{http,error-messages}.ts`、`apps/web/src/styles/index.css` | server/web 启动骨架、健康检查、错误映射 | `dev` |
+| `feature/db-schema` | `apps/server/prisma/schema.prisma`、`apps/server/prisma/migrations/<timestamp>_0001_init/`、`apps/server/prisma.config.ts`、`apps/server/prisma/seed.ts`、`apps/server/src/db/{client,prisma,seed}.ts`、`apps/server/src/config/env.ts`、`apps/server/src/repositories/{recording,transcript,knowledge-point,todo,flashcard}.repository.ts`、`apps/server/src/db/__tests__/migration.test.ts` | 6 张表、迁移、seed、repository 骨架 | `dev` |
+| `chore/app-foundation` | `apps/server/src/{index.ts,app.ts,config/env.ts}`、`apps/server/src/middleware/{request-id,request-logger,cors,error-handler}.ts`、`apps/server/src/lib/{logger,app-error}.ts`、`apps/server/src/routes/{index,health.routes}.ts`、`apps/server/src/types/express.d.ts`、`apps/web/{index.html,vite.config.ts,tailwind.config.ts,postcss.config.js}`、`apps/web/src/{main.tsx,App.tsx,router.tsx,theme.ts}`、`apps/web/src/layouts/AppLayout.tsx`、`apps/web/src/pages/{HomePage,NotFoundPage}.tsx`、`apps/web/src/lib/{http,error-messages}.ts`、`apps/web/src/styles/index.css` | server/web 启动骨架、健康检查、错误映射 | `dev` |
 
 > `feature/db-schema` 只建 repository 接口与基础 CRUD；`recording`、`transcript`、`knowledge-point`、`todo`、`flashcard` 的领域方法分别由 P2/P3/P4 在各自分支补齐，schema 变更仍走 db 分支。
 
 **退出标准**
 
-- `GET /api/v1/health` 返回 200，响应体符合 `{ data: { status: "ok" } }`；
-- 空库执行 migration 成功，seed 可重复执行；
-- `feature/db-schema` 的 migration 编号为 `0001`，后续分支只能追加；
-- 前端壳能在 `http://localhost:5173` 打开，未知路由有 404 页；
-- `pnpm typecheck`、`pnpm lint` 通过。
+- [x] `GET /api/v1/health` 返回 200，响应体符合 `{ data: { status: "ok" } }`；
+- [x] 空库执行 migration 成功，seed 可重复执行；
+- [x] `feature/db-schema` 的 migration 编号为 `0001`，后续分支只能追加；
+- [x] 前端壳能在 `http://localhost:5173` 打开，未知路由有 404 页；
+- [x] `pnpm typecheck`、`pnpm lint` 通过。
+
+> 实施偏差：Prisma 7 + `better-sqlite3` 驱动适配器；CHECK 长度/枚举约束由 service 校验；数据库测试目录使用 `apps/server/.tmp-tests`；开发服务使用 `node --watch --import tsx` 而非 `tsx watch`。原因与验证见实施记录。
 
 **合并动作**
 
