@@ -1,0 +1,18 @@
+stateDiagram-v2
+    state "已上传" as uploaded
+    state "转写中" as transcribing
+    state "转写完成" as transcribed
+    state "结构化中" as structuring
+    state "可学习" as ready
+    state "失败" as failed
+    [*] --> uploaded : 创建记录、音频落盘
+    uploaded --> transcribing : 投递转写任务
+    transcribing --> transcribed : ASR 成功
+    transcribed --> structuring : 投递结构化任务
+    transcribed --> failed : 投递结构化任务失败
+    structuring --> ready : 实体入库成功
+    transcribing --> failed : ASR 失败/超时
+    structuring --> failed : LLM 失败/Schema 校验失败
+    failed --> transcribing : 重试（无有效转写）
+    failed --> structuring : 重试（已有有效转写）
+    ready --> [*] : 删除录音

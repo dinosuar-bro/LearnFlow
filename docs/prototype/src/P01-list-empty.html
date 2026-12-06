@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P01 录音列表 · 空状态</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  .list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .list-head h1 { font-size: 20px; font-weight: 600; line-height: 28px; }
+
+  .upload-card { height: 200px; display: flex; flex-direction: column; }
+  .upload-card .dropzone { margin: 16px; flex: 1; }
+
+  .empty-card { height: 540px; display: flex; flex-direction: column; justify-content: center; gap: 36px; padding: 32px 40px; }
+  .empty-card .state { flex: none; padding: 4px 0 0; }
+  .empty-card .state p { max-width: 520px; }
+
+  .steps {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px;
+    border-top: 1px solid var(--border); padding-top: 24px;
+  }
+  .step { display: flex; gap: 12px; }
+  .step-ico {
+    width: 36px; height: 36px; border-radius: 10px; flex: none;
+    background: var(--primary-bg); color: var(--primary);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .step-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .step-desc { font-size: 12.5px; color: var(--text-3); line-height: 1.65; margin-top: 4px; }
+</style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="brand"><div class="logo">L</div><span class="brand-name">LearnFlow</span></div>
+    <nav class="nav">
+      <a class="nav-item active">录音</a>
+      <a class="nav-item">复习</a>
+    </nav>
+    <div class="nav-right"><div class="avatar">李</div></div>
+  </header>
+
+  <main class="page">
+    <div class="list-head">
+      <h1>我的录音</h1>
+      <button class="btn btn-primary">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        上传录音
+      </button>
+    </div>
+
+    <div class="card upload-card">
+      <div class="dropzone">
+        <div class="dz-icon">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+          </svg>
+        </div>
+        <div class="dz-title">把课堂录音拖到这里，或点击选择文件</div>
+        <div class="dz-sub">支持 mp3、m4a、wav · 上传后自动开始转写</div>
+      </div>
+    </div>
+
+    <div class="card empty-card" style="margin-top:16px;">
+      <div class="state">
+        <div class="state-icon">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/>
+          </svg>
+        </div>
+        <h3>还没有录音</h3>
+        <p>上传一段课堂录音，系统会自动转写，并整理出知识点、待办和复习卡片。</p>
+        <div class="actions">
+          <button class="btn btn-primary btn-lg">选择音频文件</button>
+        </div>
+      </div>
+
+      <div class="steps">
+        <div class="step">
+          <div class="step-ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+          </div>
+          <div>
+            <div class="step-title">1 · 上传录音</div>
+            <div class="step-desc">把课堂录音拖进来，支持 mp3、m4a、wav。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>
+          </div>
+          <div>
+            <div class="step-title">2 · 自动转写</div>
+            <div class="step-desc">后台完成语音识别，按段给出时间戳，可点着听。</div>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-ico">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M9 7.5h7M9 11h5"/></svg>
+          </div>
+          <div>
+            <div class="step-title">3 · 整理与复习</div>
+            <div class="step-desc">自动抽取知识点、待办和复习卡片，可逐条编辑。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
