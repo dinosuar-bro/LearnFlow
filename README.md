@@ -147,7 +147,7 @@ pnpm test
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-当前 P1 三个分支（`feature/shared-contracts`、`feature/db-schema`、`chore/app-foundation`）已在本地按 Squash 方式合入 `dev`；远端推送与 PR 需在可访问 GitHub 的环境执行。
+P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。后续功能分支从最新 `dev` 切出。
 
 ## 相关文档
 

@@ -4,7 +4,7 @@
 - 实施日期：2026-12-06
 - 对应计划：`docs/developments.md` 4.2 P1（原排期 D1～D3，12/07～12/09）
 - 关联决策：`docs/adr/0001-mvp-decisions.md`
-- 状态：已完成，待推送远端并走 PR 流程
+- 状态：已完成，已通过 PR #2 合入 `origin/dev`，CI 通过
 
 ## 1. 结论
 
@@ -107,6 +107,7 @@ seed 写入一条 `[演示] 操作系统：进程与线程` 录音及 3 段转�
 | `pnpm db:migrate` | 空库应用 `0001_init` 成功 |
 | `pnpm db:seed` × 2 | 第一次写入，第二次输出“已存在，跳过”，计数不变 |
 | `pnpm dev` | shared / server / web 同时启动，健康检查与 Vite 代理均返回 200 |
+| GitHub PR #2 | Squash 合入 `origin/dev`，合并提交 `2d88186`；PR CI 与 `dev` CI 均通过 |
 
 ### 4.2 手工验证
 
@@ -128,7 +129,7 @@ seed 写入一条 `[演示] 操作系统：进程与线程` 录音及 3 段转�
 2. **演示数据无音频文件**：seed 的 `file_path` 指向 `demo/seed-not-audio.mp3`，P2 打开详情播放会得到 404；P6 补充验收音频或在 P2 联调时替换。
 3. **数据库级长度/枚举 CHECK 缺失**：依赖 P2 起的 service 校验；若后续要求数据库强约束，需新开迁移并评估 Prisma 漂移。
 4. **前端 bundle 偏大**：AntD + React Router 全量引入导致 805 KB；P6 可按页面动态 import 拆包。
-5. **远端未推送**：本次会话无法访问 GitHub，三个分支已在本地 Squash 合入 `dev`，`origin/dev` 仍停在 `fb79434`；需在可联网环境推送或按 PR 流程重放。
+5. **合并提交信息有编码问题**：通过 PowerShell 调用 GitHub API 创建 PR/合并时，squash 提交标题中的中文被写成 `?`；代码、PR 描述与 CI 均正常，PR 标题已修复。为避免改写受保护的 `dev` 历史，未对已合并提交做 force push。
 
 ## 6. 下一步（P2）
 

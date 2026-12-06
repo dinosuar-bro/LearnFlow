@@ -1,7 +1,7 @@
 # 仓库治理与分支保护
 
 > 关联：`docs/developments.md` 第 2 章、`docs/adr/0001-mvp-decisions.md`
-> 状态：分支模型与规则已约定；GitHub 分支保护待仓库管理员开启（截至 2026-12-06）。
+> 状态：分支模型与规则已约定；`dev` 与 `main` 已在 GitHub 开启保护（2026-12-06 验证：直接 push `dev` 被 GH013 拒绝，必须走 PR + CI）。
 
 ## 1. 分支职责
 
@@ -71,10 +71,10 @@
 
 ## 5. 当前状态
 
-- `dev` 已从 `main` 创建并推送到 `origin`，最新提交为 `chore(repo): 初始化 pnpm workspace、工程门禁与 CI`；
-- `dev` 上的 CI 已通过，job 名为 `typecheck / lint / build / test`；
-- `main` 保持原有需求/原型基线提交，未改写历史；
-- 截至 2026-12-06，`dev` 与 `main` 在 GitHub 上仍为 `protected: false`，需管理员按第 2、3 节开启；
+- `dev` 已从 `main` 创建并推送到 `origin`，最新提交为 `2d88186`（PR #2，P1 Squash 合并）；
+- `dev` 的 CI 在 PR 与合并后均通过，job 名为 `typecheck / lint / build / test`；
+- `main` 保持原有需求/原型基线提交，最新提交为 `5df8d7f`，未改写历史；
+- 截至 2026-12-06，`dev` 与 `main` 在 GitHub 上均为 `protected: true`，规则包含删除保护、禁止非快进推送、必须走 PR、必须通过 CI；
 - 计划书假设「`main` 仍只有初始提交」，但仓库实际已合入需求文档；以实际历史为准，不做重写。
 
 ## 6. 可选：用 API 开启保护
