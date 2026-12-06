@@ -55,22 +55,22 @@ pnpm dev
 
 ## 常用脚本
 
-| 命令                                        | 说明                                               |
-| ------------------------------------------- | -------------------------------------------------- |
-| `pnpm dev`                                  | 构建 shared 后并行启动前后端与 shared 监听         |
-| `pnpm build`                                | 按依赖顺序构建全部 workspace                       |
-| `pnpm typecheck`                            | 先构建 shared，再做全量 TypeScript 检查            |
-| `pnpm lint`                                 | ESLint 检查                                        |
-| `pnpm test`                                 | 运行各包 Vitest 测试                               |
-| `pnpm db:generate`                          | 生成 Prisma Client                                 |
-| `pnpm db:migrate`                           | 应用已提交的迁移（`prisma migrate deploy`）        |
-| `pnpm db:seed`                              | 写入幂等演示数据                                   |
-| `pnpm db:reset`                             | **清空数据库并重放迁移**，仅本地使用               |
-| `pnpm format` / `pnpm format:check`         | Prettier 写入 / 检查                               |
-| `pnpm --filter @learnflow/web dev`          | 只启动前端                                         |
-| `pnpm --filter @learnflow/server dev`       | 只启动后端                                         |
-| `pnpm --filter @learnflow/server db:seed`   | 只执行 seed                                        |
-| `pnpm --filter @learnflow/server db:migrate:dev -- --name <name>` | 开发期修改 schema 后生成新迁移 |
+| 命令                                                              | 说明                                        |
+| ----------------------------------------------------------------- | ------------------------------------------- |
+| `pnpm dev`                                                        | 构建 shared 后并行启动前后端与 shared 监听  |
+| `pnpm build`                                                      | 按依赖顺序构建全部 workspace                |
+| `pnpm typecheck`                                                  | 先构建 shared，再做全量 TypeScript 检查     |
+| `pnpm lint`                                                       | ESLint 检查                                 |
+| `pnpm test`                                                       | 运行各包 Vitest 测试                        |
+| `pnpm db:generate`                                                | 生成 Prisma Client                          |
+| `pnpm db:migrate`                                                 | 应用已提交的迁移（`prisma migrate deploy`） |
+| `pnpm db:seed`                                                    | 写入幂等演示数据                            |
+| `pnpm db:reset`                                                   | **清空数据库并重放迁移**，仅本地使用        |
+| `pnpm format` / `pnpm format:check`                               | Prettier 写入 / 检查                        |
+| `pnpm --filter @learnflow/web dev`                                | 只启动前端                                  |
+| `pnpm --filter @learnflow/server dev`                             | 只启动后端                                  |
+| `pnpm --filter @learnflow/server db:seed`                         | 只执行 seed                                 |
+| `pnpm --filter @learnflow/server db:migrate:dev -- --name <name>` | 开发期修改 schema 后生成新迁移              |
 
 ## 目录结构
 
