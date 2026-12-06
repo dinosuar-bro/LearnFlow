@@ -12,7 +12,7 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 - `apps/server`：Prisma 7 + SQLite（`better-sqlite3` 驱动适配器）、6 张表与 `0001_init` 迁移、幂等 seed、5 个仓储骨架；
 - `apps/server`：Express 5 应用、requestId、结构化日志、CORS 白名单、统一错误体、`/api/v1/health`；
 - `apps/web`：Ant Design 主题、路由、布局、404 页、HTTP 客户端与错误码中文映射；
-- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，6 个测试覆盖契约、迁移、seed、级联删除、健康检查与错误体。
+- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，11 个测试覆盖契约、迁移、seed、级联删除、健康检查与错误体。
 
 下一步 P2 接入录音上传、列表、详情、删除与 Range 播放。完整排期见 [`docs/developments.md`](docs/developments.md)，P1 实施记录见 [`docs/implementation/p1-foundation.md`](docs/implementation/p1-foundation.md)。
 
