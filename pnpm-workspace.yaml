@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm 11 要求显式批准依赖的构建脚本（onlyBuiltDependencies 已移除）。
+# P1 引入 Prisma 时再追加 @prisma/client、@prisma/engines、prisma。
+allowBuilds:
+  esbuild: true
