@@ -6,13 +6,14 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P0 决策与仓库治理已完成**：
+**P0 决策与工程底座已落地**：
 
 - 选型与范围决策见 [`docs/adr/0001-mvp-decisions.md`](docs/adr/0001-mvp-decisions.md)；
 - pnpm workspace、TypeScript strict、ESLint、Prettier、EditorConfig；
 - GitHub Actions 质量门禁（typecheck / lint / build / test）；
 - server / web / shared 三个 workspace 包的最小可构建骨架；
-- `apps/*/.env.example` 环境变量模板。
+- `apps/*/.env.example` 环境变量模板；
+- 远端 `dev` 已建立；分支保护规则见 [`docs/repo-governance.md`](docs/repo-governance.md)，需仓库管理员在 GitHub 设置中开启。
 
 P1 将接入共享 DTO、Prisma schema/migration、Express 健康检查、AntD 布局与路由。完整排期见 [`docs/developments.md`](docs/developments.md)。
 
