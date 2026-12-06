@@ -1,0 +1,14 @@
+node_modules/
+dist/
+pnpm-lock.yaml
+docs/
+scripts/
+.github/
+AGENTS.md
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.pdf
+*.docx
