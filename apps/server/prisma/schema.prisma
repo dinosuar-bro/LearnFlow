@@ -1,0 +1,136 @@
+// LearnFlow MVP 数据模型（Prisma 7 + SQLite）。
+// 主键由应用生成 UUID v7；数据库字段统一 snake_case，接口层由仓储/服务转换为 camelCase。
+// 枚举使用 String 保存，取值由 packages/shared 的联合类型约束，便于后续迁移 MySQL。
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Recording {
+  id               String   @id
+  title            String
+  originalFilename String   @map("original_filename")
+  filePath         String   @map("file_path")
+  fileSizeBytes    Int      @map("file_size_bytes")
+  mimeType         String   @map("mime_type")
+  durationMs       Int      @map("duration_ms")
+  language         String   @default("zh-CN")
+  status           String
+  failedStage      String?  @map("failed_stage")
+  errorCode        String?  @map("error_code")
+  errorMessage     String?  @map("error_message")
+  retryCount       Int      @default(0) @map("retry_count")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  transcript      Transcript?
+  knowledgePoints KnowledgePoint[]
+  todos           Todo[]
+  flashcards      Flashcard[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("recordings")
+}
+
+model Transcript {
+  id          String   @id
+  recordingId String   @unique @map("recording_id")
+  fullText    String   @map("full_text")
+  language    String
+  asrProvider String   @map("asr_provider")
+  asrModel    String?  @map("asr_model")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  recording Recording           @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  segments  TranscriptSegment[]
+
+  @@map("transcripts")
+}
+
+model TranscriptSegment {
+  id           String   @id
+  transcriptId String   @map("transcript_id")
+  seqNo        Int      @map("seq_no")
+  startMs      Int      @map("start_ms")
+  endMs        Int      @map("end_ms")
+  text         String
+  confidence   Float?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  transcript      Transcript       @relation(fields: [transcriptId], references: [id], onDelete: Cascade)
+  knowledgePoints KnowledgePoint[]
+
+  @@unique([transcriptId, seqNo])
+  @@index([transcriptId, startMs])
+  @@map("transcript_segments")
+}
+
+model KnowledgePoint {
+  id              String   @id
+  recordingId     String   @map("recording_id")
+  sourceSegmentId String?  @map("source_segment_id")
+  title           String
+  content         String
+  sortOrder       Int      @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  recording     Recording          @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  sourceSegment TranscriptSegment? @relation(fields: [sourceSegmentId], references: [id], onDelete: SetNull)
+  todos         Todo[]
+  flashcards    Flashcard[]
+
+  @@index([recordingId, sortOrder])
+  @@index([sourceSegmentId])
+  @@map("knowledge_points")
+}
+
+model Todo {
+  id                     String    @id
+  recordingId            String    @map("recording_id")
+  sourceKnowledgePointId String?   @map("source_knowledge_point_id")
+  title                  String
+  detail                 String?
+  dueAt                  DateTime? @map("due_at")
+  status                 String
+  completedAt            DateTime? @map("completed_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  recording            Recording       @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  sourceKnowledgePoint KnowledgePoint? @relation(fields: [sourceKnowledgePointId], references: [id], onDelete: SetNull)
+
+  @@index([recordingId, status, createdAt])
+  @@index([dueAt])
+  @@map("todos")
+}
+
+model Flashcard {
+  id                     String    @id
+  recordingId            String    @map("recording_id")
+  sourceKnowledgePointId String?   @map("source_knowledge_point_id")
+  front                  String
+  back                   String
+  reviewState            String    @map("review_state")
+  reviewCount            Int       @default(0) @map("review_count")
+  lastReviewedAt         DateTime? @map("last_reviewed_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  recording            Recording       @relation(fields: [recordingId], references: [id], onDelete: Cascade)
+  sourceKnowledgePoint KnowledgePoint? @relation(fields: [sourceKnowledgePointId], references: [id], onDelete: SetNull)
+
+  @@index([recordingId, reviewState])
+  @@index([lastReviewedAt])
+  @@map("flashcards")
+}

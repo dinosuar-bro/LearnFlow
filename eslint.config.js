@@ -9,6 +9,8 @@ export default tseslint.config(
     ignores: [
       '**/dist/**',
       '**/node_modules/**',
+      '**/generated/**',
+      'apps/server/.tmp-tests/**',
       'docs/**',
       'scripts/**',
       '**/*.config.js',
