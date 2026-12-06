@@ -16,7 +16,7 @@
 
 | 编号 | 决策项 | 结论 | 状态 |
 | --- | --- | --- | --- |
-| Q1 | ORM / 数据访问 | Prisma ORM 6.x + Prisma Migrate，SQLite（MVP） | 已接受 |
+| Q1 | ORM / 数据访问 | Prisma ORM + Prisma Migrate（版本由 lockfile 锁定），SQLite（MVP） | 已接受 |
 | Q2 | ASR | OpenAI 兼容 ASR 协议；开发默认 Mock，D9 前定真实厂商 | 已接受（厂商待定） |
 | Q3 | LLM | DeepSeek（OpenAI 兼容接口，`deepseek-chat`）；默认 Mock | 已接受 |
 | Q4 | 鉴权与部署 | 本机单用户、无鉴权、仅绑定 `127.0.0.1` | 已接受 |
