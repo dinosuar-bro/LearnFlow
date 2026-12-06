@@ -1,3 +1,5 @@
+import { env } from '../config/env.js';
+
 const LEVELS = {
   debug: 10,
   info: 20,
@@ -13,7 +15,7 @@ function resolveLevel(value: string): LogLevel {
   return value in LEVELS ? (value as LogLevel) : 'info';
 }
 
-const threshold = LEVELS[resolveLevel(process.env.LOG_LEVEL ?? 'info')];
+const threshold = LEVELS[resolveLevel(env.logLevel)];
 
 function write(level: LogLevel, message: string, context: LogContext): void {
   if (LEVELS[level] < threshold) {
