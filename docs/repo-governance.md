@@ -28,7 +28,7 @@
 | 设置 | `dev` | `main` |
 | --- | --- | --- |
 | Require a pull request before merging | 是 | 是 |
-| Required approvals | 0（单人开发）/ 1（多人） | 1 |
+| Required approvals | 0（单人开发）/ 1（多人） | 0（单人开发）/ 1（多人） |
 | Require status checks to pass | `typecheck / lint / build / test` | 同左 |
 | Require branches to be up to date before merging | 是 | 是 |
 | Require conversation resolution before merging | 是 | 是 |
@@ -39,7 +39,7 @@
 
 说明：
 
-- 本仓库单人开发，`dev` 的 approval 数可设为 0，但必须保留 CI 与自查清单；进入多人协作后再改为 1。
+- 本仓库单人开发，`dev`/`main` 的 approval 数可设为 0，但必须保留 CI 与自查清单；进入多人协作后再改为 1。
 - `main` 的 PR 只允许 `dev → main` 的发布 PR；日常功能/修复 PR 一律指向 `dev`。
 - 不使用 `Require linear history`：`dev → main` 发布使用 Merge commit，开启后会阻止发布合并。
 - 仓库设置中开启 **Automatically delete head branches**，对应「合并后删除分支」。
