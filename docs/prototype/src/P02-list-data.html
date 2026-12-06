@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>P02 录音列表 · 有数据</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<style>
+  .list-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .list-head h1 { font-size: 20px; font-weight: 600; line-height: 28px; }
+  .list-card { height: 756px; display: flex; flex-direction: column; }
+  .table-wrap { flex: 1; }
+</style>
+</head>
+<body>
+  <header class="topnav">
+    <div class="brand"><div class="logo">L</div><span class="brand-name">LearnFlow</span></div>
+    <nav class="nav">
+      <a class="nav-item active">录音</a>
+      <a class="nav-item">复习</a>
+    </nav>
+    <div class="nav-right"><div class="avatar">李</div></div>
+  </header>
+
+  <main class="page">
+    <div class="list-head">
+      <h1>我的录音</h1>
+      <button class="btn btn-primary">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        上传录音
+      </button>
+    </div>
+
+    <div class="card list-card">
+      <div class="toolbar" style="padding:16px 20px;">
+        <div class="segmented">
+          <span class="item active">全部</span>
+          <span class="item">处理中</span>
+          <span class="item">已完成</span>
+          <span class="item">失败</span>
+        </div>
+        <div class="search" style="margin-left:auto;">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>搜索录音标题</span>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr>
+              <th style="width:40%">录音</th>
+              <th style="width:12%">时长</th>
+              <th style="width:15%">状态</th>
+              <th style="width:17%">创建时间</th>
+              <th style="width:16%; text-align:right;">操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><div class="cell-title"><span>第 7 讲 条件概率与贝叶斯公式</span><span class="cell-sub">第7讲-条件概率.m4a · 128.4 MB</span></div></td>
+              <td class="cell-time">1:42:36</td>
+              <td><span class="tag tag-success"><span class="dot"></span>已完成</span></td>
+              <td class="cell-time">12-05 14:22</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 8 讲 随机变量及其分布</span><span class="cell-sub">第8讲-随机变量.m4a · 96.2 MB</span></div></td>
+              <td class="cell-time">1:28:10</td>
+              <td><span class="tag tag-processing"><span class="spinner"></span>转写中 38%</span></td>
+              <td class="cell-time">12-05 16:05</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 6 讲 古典概型</span><span class="cell-sub">第6讲-古典概型.m4a · 74.8 MB</span></div></td>
+              <td class="cell-time">0:56:42</td>
+              <td><span class="tag tag-error"><span class="dot"></span>失败</span></td>
+              <td class="cell-time">12-04 10:31</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">重试</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 5 讲 排列与组合</span><span class="cell-sub">第5讲-排列组合.m4a · 91.5 MB</span></div></td>
+              <td class="cell-time">1:12:08</td>
+              <td><span class="tag tag-success"><span class="dot"></span>已完成</span></td>
+              <td class="cell-time">12-03 15:44</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 4 讲 集合与映射</span><span class="cell-sub">第4讲-集合与映射.m4a · 62.1 MB</span></div></td>
+              <td class="cell-time">0:48:20</td>
+              <td><span class="tag tag-success"><span class="dot"></span>已完成</span></td>
+              <td class="cell-time">12-02 09:12</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 3 讲 命题逻辑</span><span class="cell-sub">第3讲-命题逻辑.m4a · 88.3 MB</span></div></td>
+              <td class="cell-time">1:05:55</td>
+              <td><span class="tag tag-processing"><span class="spinner"></span>结构化中</span></td>
+              <td class="cell-time">12-01 16:40</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 2 讲 数与式</span><span class="cell-sub">第2讲-数与式.m4a · 55.7 MB</span></div></td>
+              <td class="cell-time">0:52:30</td>
+              <td><span class="tag tag-success"><span class="dot"></span>已完成</span></td>
+              <td class="cell-time">11-30 10:05</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 1 讲 课程导论</span><span class="cell-sub">第1讲-课程导论.m4a · 41.2 MB</span></div></td>
+              <td class="cell-time">0:36:15</td>
+              <td><span class="tag tag-success"><span class="dot"></span>已完成</span></td>
+              <td class="cell-time">11-29 09:20</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+            <tr>
+              <td><div class="cell-title"><span>第 0 讲 课程说明</span><span class="cell-sub">第0讲-课程说明.m4a · 12.4 MB</span></div></td>
+              <td class="cell-time">0:08:42</td>
+              <td><span class="tag tag-default"><span class="dot"></span>待处理</span></td>
+              <td class="cell-time">11-28 08:40</td>
+              <td><div class="cell-actions" style="justify-content:flex-end;"><button class="btn-text">打开</button><button class="btn-text danger">删除</button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="table-foot">
+        <span>共 9 条 · 每页 20 条</span>
+        <div class="pager">
+          <span class="p">‹</span>
+          <span class="p active">1</span>
+          <span class="p">›</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

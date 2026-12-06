@@ -1,0 +1,51 @@
+erDiagram
+    录音记录 ||--o| 转写 : "1:0..1 拥有"
+    转写 ||--o{ 转写分段 : "1:N 切分"
+    录音记录 ||--o{ 知识点 : "1:N 产出"
+    录音记录 ||--o{ 待办 : "1:N 产出"
+    录音记录 ||--o{ 复习卡片 : "1:N 产出"
+    转写分段 o|--o{ 知识点 : "0..1:N 来源"
+    知识点 o|--o{ 待办 : "0..1:N 衍生"
+    知识点 o|--o{ 复习卡片 : "0..1:N 衍生"
+
+    录音记录 {
+        string id PK "主键"
+        string title "标题"
+        string status "处理状态"
+        datetime created_at "创建时间"
+    }
+    转写 {
+        string id PK "主键"
+        string recording_id FK "所属录音"
+        text full_text "转写全文"
+        string language "识别语言"
+    }
+    转写分段 {
+        string id PK "主键"
+        string transcript_id FK "所属转写"
+        int seq_no "段序号"
+        int start_ms "开始毫秒"
+        int end_ms "结束毫秒"
+        text text "分段文本"
+    }
+    知识点 {
+        string id PK "主键"
+        string recording_id FK "所属录音"
+        string source_segment_id FK "来源分段"
+        string title "标题"
+        text content "内容"
+    }
+    待办 {
+        string id PK "主键"
+        string recording_id FK "所属录音"
+        string source_knowledge_point_id FK "来源知识点"
+        string title "标题"
+        string status "状态"
+    }
+    复习卡片 {
+        string id PK "主键"
+        string recording_id FK "所属录音"
+        string source_knowledge_point_id FK "来源知识点"
+        text front "正面问题"
+        string review_state "掌握状态"
+    }
