@@ -9,11 +9,15 @@
     "pnpm": ">=11.0.0"
   },
   "scripts": {
-    "dev": "pnpm -r --parallel --if-present dev",
+    "dev": "pnpm --filter @learnflow/shared build && pnpm -r --parallel --if-present dev",
     "build": "pnpm -r --if-present build",
-    "typecheck": "pnpm -r --if-present typecheck",
+    "typecheck": "pnpm --filter @learnflow/shared build && pnpm -r --if-present typecheck",
     "lint": "eslint .",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm --filter @learnflow/shared build && pnpm -r --if-present test",
+    "db:generate": "pnpm --filter @learnflow/server db:generate",
+    "db:migrate": "pnpm --filter @learnflow/server db:migrate",
+    "db:seed": "pnpm --filter @learnflow/server db:seed",
+    "db:reset": "pnpm --filter @learnflow/server db:reset",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

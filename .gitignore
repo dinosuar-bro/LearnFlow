@@ -4,6 +4,12 @@ dist/
 build/
 *.tsbuildinfo
 
+# Prisma 生成客户端（由 pnpm db:generate 重建）
+apps/server/src/generated/
+
+# 测试临时数据库与残留目录
+apps/server/.tmp-tests/
+
 # 环境变量（模板除外）
 .env
 .env.*

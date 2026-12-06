@@ -8,7 +8,7 @@
     "rootDir": "src",
     "outDir": "dist",
     "declaration": false,
-    "noEmit": false
+    "noEmit": true
   },
   "include": ["src"]
 }

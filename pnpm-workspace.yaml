@@ -2,7 +2,10 @@ packages:
   - apps/*
   - packages/*
 
-# pnpm 11 要求显式批准依赖的构建脚本（onlyBuiltDependencies 已移除）。
-# P1 引入 Prisma 时再追加 @prisma/client、@prisma/engines、prisma。
+# pnpm 11 要求显式批准依赖的构建脚本。
+# Prisma 7 使用 better-sqlite3 驱动适配器；Prisma CLI 与引擎需要 postinstall。
 allowBuilds:
+  '@prisma/engines': true
+  better-sqlite3: true
   esbuild: true
+  prisma: true

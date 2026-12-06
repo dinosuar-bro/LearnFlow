@@ -1,0 +1,102 @@
+import { v7 as uuidv7 } from 'uuid';
+import {
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+  type FailedStage,
+  type RecordingStatus,
+} from '@learnflow/shared';
+import type { Recording } from '../generated/prisma/client.js';
+import type { DbClient } from '../db/client.js';
+
+export interface CreateRecordingData {
+  id?: string;
+  title: string;
+  originalFilename: string;
+  filePath: string;
+  fileSizeBytes: number;
+  mimeType: string;
+  durationMs: number;
+  language?: string;
+  status?: RecordingStatus;
+}
+
+export interface ListRecordingsOptions {
+  cursor?: string;
+  limit?: number;
+  status?: RecordingStatus;
+}
+
+export interface RecordingListResult {
+  items: Recording[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
+export interface RecordingStatusUpdate {
+  status: RecordingStatus;
+  failedStage?: FailedStage | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+  retryCount?: number;
+}
+
+export function createRecordingRepository(db: DbClient) {
+  return {
+    create(data: CreateRecordingData): Promise<Recording> {
+      return db.recording.create({
+        data: {
+          id: data.id ?? uuidv7(),
+          title: data.title,
+          originalFilename: data.originalFilename,
+          filePath: data.filePath,
+          fileSizeBytes: data.fileSizeBytes,
+          mimeType: data.mimeType,
+          durationMs: data.durationMs,
+          language: data.language ?? 'zh-CN',
+          status: data.status ?? 'uploaded',
+        },
+      });
+    },
+
+    findById(id: string): Promise<Recording | null> {
+      return db.recording.findUnique({ where: { id } });
+    },
+
+    async list(options: ListRecordingsOptions = {}): Promise<RecordingListResult> {
+      const limit = Math.min(Math.max(options.limit ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
+      const rows = await db.recording.findMany({
+        where: options.status ? { status: options.status } : undefined,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: limit + 1,
+        ...(options.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+      });
+
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
+      return {
+        items,
+        nextCursor: hasMore ? (items.at(-1)?.id ?? null) : null,
+        hasMore,
+      };
+    },
+
+    updateStatus(id: string, update: RecordingStatusUpdate): Promise<Recording> {
+      return db.recording.update({
+        where: { id },
+        data: {
+          status: update.status,
+          ...(update.failedStage !== undefined ? { failedStage: update.failedStage } : {}),
+          ...(update.errorCode !== undefined ? { errorCode: update.errorCode } : {}),
+          ...(update.errorMessage !== undefined ? { errorMessage: update.errorMessage } : {}),
+          ...(update.retryCount !== undefined ? { retryCount: update.retryCount } : {}),
+        },
+      });
+    },
+
+    deleteById(id: string): Promise<Recording> {
+      return db.recording.delete({ where: { id } });
+    },
+  };
+}
+
+export type RecordingRepository = ReturnType<typeof createRecordingRepository>;

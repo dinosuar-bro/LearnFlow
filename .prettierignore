@@ -1,6 +1,10 @@
 node_modules/
 dist/
 pnpm-lock.yaml
+apps/server/src/generated/
+apps/server/.tmp-tests/
+prisma/migrations/
+**/prisma/migrations/
 docs/
 scripts/
 .github/
