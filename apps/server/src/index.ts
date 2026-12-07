@@ -2,8 +2,17 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
 import { logger, toLogError } from './lib/logger.js';
+import { recoverInterruptedRecordings } from './services/recovery.service.js';
 
 const app = createApp();
+
+try {
+  await recoverInterruptedRecordings(prisma);
+} catch (error) {
+  logger.error('recovery_failed', { error: toLogError(error) });
+  process.exit(1);
+}
+
 const server = app.listen(env.port, env.host, () => {
   logger.info('server_started', {
     host: env.host,

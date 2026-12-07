@@ -11,6 +11,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   ASR_FAILED: '语音转写失败，请稍后重试',
   LLM_FAILED: '内容整理失败，请稍后重试',
   PROCESSING_FAILED: '处理失败，请稍后重试',
+  INTERRUPTED: '任务因服务重启中断，请重试',
   INTERNAL_ERROR: '服务器内部错误，请稍后重试',
 };
 

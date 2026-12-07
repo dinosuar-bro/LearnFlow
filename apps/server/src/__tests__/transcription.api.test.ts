@@ -235,6 +235,23 @@ describe('自动重试', () => {
     expect(await context.db.transcript.count()).toBe(0);
   });
 
+  it('AC-04：ASR 502 自动重试 3 次后进入 failed', async () => {
+    handler = async () => {
+      throw new AsrProviderError('上游 502', { kind: 'server', retryable: true, status: 502 });
+    };
+
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('failed');
+    expect(detail.body.data.retryCount).toBe(3);
+    expect(calls).toBe(4);
+  });
+
   it('分段不合法的结果不写库，直接 failed', async () => {
     handler = async () => ({
       ...FIXTURE,
