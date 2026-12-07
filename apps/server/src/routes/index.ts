@@ -7,6 +7,7 @@ export interface ApiRouterOptions {
   getDb: () => Promise<DbClient>;
   uploadDir: string;
   maxUploadBytes: number;
+  enqueueTranscription: (recordingId: string) => void;
 }
 
 /** `/api/v1` 下的路由注册入口；功能分支只在这里追加一行。 */

@@ -2,7 +2,6 @@ import { readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createTranscriptRepository } from '../repositories/index.js';
 import type { ApiTestContext } from './support/api-test-context.js';
 import { createApiTestContext } from './support/api-test-context.js';
 
@@ -48,6 +47,7 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
+  await context.waitForIdle();
   await context.db.recording.deleteMany();
   await rm(join(context.uploadDir, 'recordings'), { recursive: true, force: true });
   await rm(join(context.uploadDir, 'tmp'), { recursive: true, force: true });
@@ -154,6 +154,7 @@ describe('GET /api/v1/recordings', () => {
     const first = await uploadRecording('第一条').expect(201);
     const second = await uploadRecording('第二条').expect(201);
     const third = await uploadRecording('第三条').expect(201);
+    await context.waitForIdle();
 
     const pageOne = await request(context.app)
       .get('/api/v1/recordings?limit=2')
@@ -171,10 +172,15 @@ describe('GET /api/v1/recordings', () => {
     expect(pageTwo.body.data[0].id).toBe(first.body.data.id);
     expect(pageTwo.body.meta).toEqual({ nextCursor: null, hasMore: false });
 
+    const transcribed = await request(context.app)
+      .get('/api/v1/recordings?status=transcribed')
+      .expect(200);
+    expect(transcribed.body.data).toHaveLength(3);
+
     const uploaded = await request(context.app)
       .get('/api/v1/recordings?status=uploaded')
       .expect(200);
-    expect(uploaded.body.data).toHaveLength(3);
+    expect(uploaded.body.data).toHaveLength(0);
 
     const ready = await request(context.app)
       .get('/api/v1/recordings?status=ready')
@@ -194,6 +200,7 @@ describe('GET /api/v1/recordings/:id/audio', () => {
   it('完整请求返回 200，Range 返回 206/416', async () => {
     const created = await uploadRecording().expect(201);
     const id = created.body.data.id as string;
+    await context.waitForIdle();
 
     const full = await request(context.app)
       .get(`/api/v1/recordings/${id}/audio`)
@@ -238,6 +245,7 @@ describe('GET /api/v1/recordings/:id/audio', () => {
   it('音频文件丢失时返回 JSON 404', async () => {
     const created = await uploadRecording().expect(201);
     const id = created.body.data.id as string;
+    await context.waitForIdle();
     await rm(join(context.uploadDir, 'recordings', id), { recursive: true, force: true });
 
     const response = await request(context.app)
@@ -252,14 +260,9 @@ describe('DELETE /api/v1/recordings/:id', () => {
   it('删除录音级联清理转写与音频目录', async () => {
     const created = await uploadRecording().expect(201);
     const id = created.body.data.id as string;
-
-    await createTranscriptRepository(context.db).createWithSegments({
-      recordingId: id,
-      fullText: '测试转写',
-      language: 'zh-CN',
-      asrProvider: 'mock',
-      segments: [{ seqNo: 0, startMs: 0, endMs: 1000, text: '测试转写' }],
-    });
+    await context.waitForIdle();
+    expect(await context.db.transcript.count()).toBe(1);
+    expect(await context.db.transcriptSegment.count()).toBeGreaterThan(0);
 
     await request(context.app).delete(`/api/v1/recordings/${id}`).expect(204);
 

@@ -24,6 +24,8 @@ export interface RecordingsRouterOptions {
   getDb: () => Promise<DbClient>;
   uploadDir: string;
   maxUploadBytes: number;
+  /** 建档成功后异步投递转写任务；HTTP 响应不等待转写完成。 */
+  enqueueTranscription: (recordingId: string) => void;
 }
 
 /** 录音生命周期路由：只做参数解析与响应，业务逻辑在 recording.service。 */
@@ -41,6 +43,7 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
       const db = await options.getDb();
       const recording = await createRecordingFromUpload(db, options.uploadDir, upload);
       committed = true;
+      options.enqueueTranscription(recording.id);
       res.status(201).json({ data: recording });
     } finally {
       if (!committed) {

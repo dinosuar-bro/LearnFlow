@@ -93,6 +93,28 @@ export function createRecordingRepository(db: DbClient) {
       });
     },
 
+    /**
+     * 仅当当前状态在 `from` 中时才更新，返回是否抢到迁移。
+     * 用单条条件 UPDATE 实现 compare-and-set，避免两个任务同时推进同一条录音。
+     */
+    async transitionStatus(
+      id: string,
+      from: readonly RecordingStatus[],
+      update: RecordingStatusUpdate,
+    ): Promise<boolean> {
+      const result = await db.recording.updateMany({
+        where: { id, status: { in: [...from] } },
+        data: {
+          status: update.status,
+          ...(update.failedStage !== undefined ? { failedStage: update.failedStage } : {}),
+          ...(update.errorCode !== undefined ? { errorCode: update.errorCode } : {}),
+          ...(update.errorMessage !== undefined ? { errorMessage: update.errorMessage } : {}),
+          ...(update.retryCount !== undefined ? { retryCount: update.retryCount } : {}),
+        },
+      });
+      return result.count > 0;
+    },
+
     deleteById(id: string): Promise<Recording> {
       return db.recording.delete({ where: { id } });
     },
