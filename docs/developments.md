@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已在本地完成并通过全量门禁（2026-12-07），三个分支为堆叠分支，尚未推送或合并。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`。
 
 ---
 
@@ -350,43 +350,46 @@ git push -u origin dev
 
 ### 4.4 P3：转写链路与阅读（D6～D9，12/14～12/17）
 
+**实际完成：2026-12-07（较计划提前）。** 交付与偏差见 `docs/implementation/p3-transcription.md`；三个分支为本地堆叠分支，尚未推送或合并。
+
 **目标**：上传后异步转写，状态可见、失败可重试、转写分段可阅读并定位播放。
 
 **任务**
 
-- [ ] `providers/asr` 统一接口：`transcribe(filePath, language, timeoutMs)`；Mock provider 返回固定分段；真实 provider 适配超时、限流、网络错误；
-- [ ] 上传成功后投递转写任务，HTTP 不等待；同一录音只允许一个任务；
-- [ ] 状态机：`uploaded → transcribing → transcribed → structuring → ready`，任一阶段可 `failed`；非法迁移拒绝；
-- [ ] 自动重试 3 次，退避 2s/8s/20s；超限进入 `failed`，记录 `failed_stage`/`error_code`/`retry_count`；
-- [ ] 转写结果校验：分段非空、`start < end`、`seq_no` 唯一且单调；非法结果不写库；
-- [ ] `Transcript` + `TranscriptSegment` 同事务写入；重试覆盖旧转写；
-- [ ] `GET /api/v1/recordings/:id/transcript`；`POST /api/v1/recordings/:id/retry`；
-- [ ] 进程重启后，处于 `transcribing`/`structuring` 的超时任务标记失败并可重试；
-- [ ] 前端：转写 Tab、分段列表、时间戳、点击定位播放、轮询（2s 起，退避至 30s，页面隐藏暂停）、失败横幅 + 重试按钮；
-- [ ] 测试 AC-04、AC-06、AC-08；用 Mock ASR 固定夹具做集成测试。
+- [x] `providers/asr` 统一接口：`transcribe(filePath, language, timeoutMs)`；Mock provider 返回固定分段；真实 provider 适配超时、限流、网络错误；
+- [x] 上传成功后投递转写任务，HTTP 不等待；同一录音只允许一个任务；
+- [x] 状态机：`uploaded → transcribing → transcribed → structuring → ready`，任一阶段可 `failed`；非法迁移拒绝；
+- [x] 自动重试 3 次，退避 2s/8s/20s；超限进入 `failed`，记录 `failed_stage`/`error_code`/`retry_count`；
+- [x] 转写结果校验：分段非空、`start < end`、`seq_no` 唯一且单调；非法结果不写库；
+- [x] `Transcript` + `TranscriptSegment` 同事务写入；重试覆盖旧转写；
+- [x] `GET /api/v1/recordings/:id/transcript`；`POST /api/v1/recordings/:id/retry`；
+- [x] 进程重启后，处于 `transcribing`/`structuring` 的超时任务标记失败并可重试；
+- [x] 前端：转写 Tab、分段列表、时间戳、点击定位播放、轮询（2s 起，退避至 30s，页面隐藏暂停）、失败横幅 + 重试按钮；
+- [x] 测试 AC-04、AC-06、AC-08；用 Mock ASR 固定夹具做集成测试。
 
 **文件与分支**
 
 | 分支 | 文件/目录 | 提交内容 | 合并到 |
 | --- | --- | --- | --- |
-| `feature/asr-provider` | `apps/server/src/providers/asr/{types.ts,mock.provider.ts,real.provider.ts,index.ts}`、`apps/server/src/config/env.ts`（追加 `ASR_*`）、`apps/server/src/providers/asr/__tests__/*` | ASR 契约、Mock、真实适配器、超时/错误映射 | `dev` |
-| `feature/transcription-pipeline` | `apps/server/src/services/{transcription,task-queue}.service.ts`、`apps/server/src/repositories/transcript.repository.ts`、`apps/server/src/routes/recordings.routes.ts`（追加 transcript/retry）、`apps/server/src/services/recording.service.ts`（投递任务）、`apps/server/src/middleware/validate.ts`、`apps/server/src/services/__tests__/transcription.*.test.ts` | 状态机、队列、重试、幂等、事务入库 | `dev` |
-| `feature/transcript-ui` | `apps/web/src/api/transcripts.ts`、`apps/web/src/features/transcript/{TranscriptPanel.tsx,SegmentList.tsx}`、`apps/web/src/components/ProcessingStatus.tsx`、`apps/web/src/hooks/usePolling.ts`、`apps/web/src/pages/RecordingDetailPage.tsx`（Tab 集成）、`apps/web/src/lib/error-messages.ts`（追加） | 转写阅读、定位播放、轮询、失败态 | `dev` |
+| `feature/asr-provider` | `apps/server/src/providers/asr/{types,mock.provider,real.provider,index}.ts`、`apps/server/src/config/env.ts`（追加 `ASR_*`）、`apps/server/src/providers/asr/__tests__/*` | ASR 契约、Mock、真实适配器、超时/错误映射 | `dev` |
+| `feature/transcription-pipeline` | `apps/server/src/services/{recording-state,task-queue,transcription,transcript,recovery}.service.ts`、`apps/server/src/repositories/recording.repository.ts`、`apps/server/src/routes/recordings.routes.ts`（追加 transcript/retry）、`apps/server/src/services/recording.service.ts`（手动重试）、`packages/shared/src/errors.ts`（`INTERRUPTED`）、`apps/server/src/services/__tests__/*` | 状态机、队列、重试、幂等、事务入库、恢复 | `dev` |
+| `feature/transcript-ui` | `apps/web/src/api/{transcripts,recordings}.ts`、`apps/web/src/features/transcript/{TranscriptPanel,SegmentList}.tsx`、`apps/web/src/components/{ProcessingStatus,AudioPlayer}.tsx`、`apps/web/src/hooks/{usePolling,useTranscript,useRecordings}.ts`、`apps/web/src/pages/RecordingDetailPage.tsx`（Tab 集成） | 转写阅读、定位播放、轮询、失败态与重试 | `dev` |
 
 **退出标准**
 
-- Mock ASR 下，上传后状态可到 `transcribed`，转写分段可见；
-- 点击分段，播放器在 0.5 秒内跳到对应时间；
-- 并发两次重试只执行一次，DB 只有一套 transcript/segments；
-- 模拟超时后 `retry_count` 增加，3 次后 `failed`，手动重试可成功；
-- AC-04、AC-06、AC-08 通过；
-- 真实 ASR 冒烟成功（若密钥在 D9 前可用）。
+- [x] Mock ASR 下，上传后状态可到 `transcribed`，转写分段可见；
+- [x] 点击分段，播放器在 0.5 秒内跳到对应时间；
+- [x] 并发两次重试只执行一次，DB 只有一套 transcript/segments；
+- [x] 模拟超时后 `retry_count` 增加，3 次后 `failed`，手动重试可成功；
+- [x] AC-04、AC-06、AC-08 通过（AC-08 为本机页面 + CDP 实测）；
+- [ ] 真实 ASR 冒烟成功（若密钥在 D9 前可用）——未执行，当前无真实供应商密钥，留到发布前冒烟。
 
 **合并动作**
 
 - 合并顺序：`asr-provider` → `transcription-pipeline` → `transcript-ui`；
 - 均 Squash merge；`transcription-pipeline` 合并前必须通过并发重试测试；
 - 真实 provider 适配器可先合并但保持开关关闭；发布前必须打开做一次冒烟。
+- 实际：三个分支为本地堆叠分支，尚未推送；合并时按上表顺序，前一个合入 `dev` 后再 rebase 后一个。
 
 ---
 
