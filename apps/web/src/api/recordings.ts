@@ -47,6 +47,13 @@ export function deleteRecording(id: string): Promise<void> {
   return apiRequest<void>(`/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/** 重新投递转写任务；服务端把 failed 抢占为 transcribing 后返回 202。 */
+export function retryTranscription(id: string): Promise<RecordingDto> {
+  return apiRequest<RecordingDto>(`/recordings/${encodeURIComponent(id)}/retry`, {
+    method: 'POST',
+  });
+}
+
 export interface UploadRecordingInput extends UploadOptions {
   file: File;
   title: string;

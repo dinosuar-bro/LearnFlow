@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Alert, Button, Select, Slider, Typography } from 'antd';
+import type { AudioPlayerState } from '../hooks/useAudioPlayer';
 import { formatClock } from '../lib/format';
-import { useAudioPlayer } from '../hooks/useAudioPlayer';
 
 const { Text } = Typography;
 
@@ -13,13 +13,14 @@ const RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 2].map((value) => ({
 export default function AudioPlayer({
   src,
   title,
+  player,
   onDurationChange,
 }: {
   src: string;
   title?: string;
+  player: AudioPlayerState;
   onDurationChange?: (seconds: number) => void;
 }) {
-  const player = useAudioPlayer(src);
   const sliderMax = player.duration > 0 ? player.duration : 0;
 
   useEffect(() => {

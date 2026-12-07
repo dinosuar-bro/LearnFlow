@@ -1,12 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Alert, App, Button, Card, Descriptions, Space, Spin, Typography } from 'antd';
+import { App, Button, Card, Descriptions, Space, Spin, Tabs, Typography } from 'antd';
+import type { RecordingStatus } from '@learnflow/shared';
 import AudioPlayer from '../components/AudioPlayer';
 import ErrorState from '../components/ErrorState';
 import DeleteConfirm from '../features/recordings/DeleteConfirm';
 import StatusTag from '../features/recordings/StatusTag';
+import TranscriptPanel from '../features/transcript/TranscriptPanel';
 import { recordingAudioUrl } from '../api/recordings';
-import { useDeleteRecording, useRecording } from '../hooks/useRecordings';
+import { useAudioPlayer } from '../hooks/useAudioPlayer';
+import { usePolling } from '../hooks/usePolling';
+import {
+  useDeleteRecording,
+  useRecording,
+  useRetryTranscription,
+} from '../hooks/useRecordings';
 import { ApiError } from '../lib/http';
 import { getErrorMessage } from '../lib/error-messages';
 import {
@@ -17,14 +25,33 @@ import {
 
 const { Paragraph, Text, Title } = Typography;
 
+const PROCESSING_STATUSES: readonly RecordingStatus[] = [
+  'uploaded',
+  'transcribing',
+  'structuring',
+];
+
 export default function RecordingDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { message } = App.useApp();
   const query = useRecording(id);
   const deleteMutation = useDeleteRecording();
+  const retryMutation = useRetryTranscription(id);
+  const player = useAudioPlayer(id ? recordingAudioUrl(id) : '');
   const [deleting, setDeleting] = useState(false);
   const [audioDurationSec, setAudioDurationSec] = useState(0);
+
+  const status = query.data?.status;
+  const isProcessing = status ? PROCESSING_STATUSES.includes(status) : false;
+
+  usePolling({
+    enabled: isProcessing,
+    resetKey: status,
+    onPoll: () => {
+      void query.refetch();
+    },
+  });
 
   useEffect(() => {
     setAudioDurationSec(0);
@@ -43,6 +70,19 @@ export default function RecordingDetailPage() {
       void message.error(getErrorMessage(error));
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const handleRetry = async () => {
+    if (!id) {
+      return;
+    }
+    try {
+      await retryMutation.mutateAsync();
+      void message.success('已重新提交转写');
+    } catch (error) {
+      void message.error(getErrorMessage(error));
+      void query.refetch();
     }
   };
 
@@ -66,7 +106,12 @@ export default function RecordingDetailPage() {
         />
       );
     }
-    return <ErrorState description={getErrorMessage(query.error)} onRetry={() => void query.refetch()} />;
+    return (
+      <ErrorState
+        description={getErrorMessage(query.error)}
+        onRetry={() => void query.refetch()}
+      />
+    );
   }
 
   const recording = query.data;
@@ -99,23 +144,34 @@ export default function RecordingDetailPage() {
         </DeleteConfirm>
       </div>
 
-      {recording.status === 'failed' ? (
-        <Alert
-          type="error"
-          showIcon
-          message="这条录音处理失败"
-          description={
-            recording.errorMessage ??
-            `失败阶段：${recording.failedStage ?? '未知'}，错误码：${recording.errorCode ?? '未知'}`
-          }
-        />
-      ) : null}
-
       <Card title="音频播放" className="shadow-sm">
         <AudioPlayer
           src={recordingAudioUrl(recording.id)}
           title={recording.originalFilename}
+          player={player}
           onDurationChange={setAudioDurationSec}
+        />
+      </Card>
+
+      <Card className="shadow-sm">
+        <Tabs
+          defaultActiveKey="transcript"
+          items={[
+            {
+              key: 'transcript',
+              label: '转写',
+              children: (
+                <TranscriptPanel
+                  recording={recording}
+                  currentTimeMs={Math.round(player.currentTime * 1000)}
+                  isPlaying={player.isPlaying}
+                  onSeek={(seconds) => player.seekTo(seconds, true)}
+                  onRetry={() => void handleRetry()}
+                  retrying={retryMutation.isPending}
+                />
+              ),
+            },
+          ]}
         />
       </Card>
 
@@ -180,7 +236,7 @@ export default function RecordingDetailPage() {
             ]}
           />
           <Text type="secondary" className="mt-3 block text-xs">
-            当前版本先支持上传、列表、详情与播放；转写与结构化内容将在后续阶段接入。
+            转写完成后可在上方查看分段；点击时间戳定位播放。结构化内容将在后续阶段接入。
           </Text>
         </Card>
       </div>
