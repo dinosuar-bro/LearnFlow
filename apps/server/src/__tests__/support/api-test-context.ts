@@ -28,6 +28,7 @@ export async function createApiTestContext(
   options: {
     maxUploadBytes?: number;
     asrProvider?: AsrProvider;
+    transcriptionRetryDelaysMs?: readonly number[];
   } = {},
 ): Promise<ApiTestContext> {
   const tempRoot = join(serverRoot, '.tmp-tests');
@@ -59,6 +60,7 @@ export async function createApiTestContext(
       ? { maxUploadBytes: options.maxUploadBytes }
       : {}),
     ...(options.asrProvider ? { asrProvider: options.asrProvider } : {}),
+    transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
   });
   const waitForIdle = (): Promise<void> => runtime.transcriptionQueue.waitForIdle();
 

@@ -14,11 +14,13 @@ import {
   getRecording,
   getRecordingModel,
   listRecordings,
+  retryTranscription,
 } from '../services/recording.service.js';
 import {
   cleanupTempFile,
   statAudioFile,
 } from '../services/storage.service.js';
+import { getTranscript } from '../services/transcript.service.js';
 
 export interface RecordingsRouterOptions {
   getDb: () => Promise<DbClient>;
@@ -115,6 +117,19 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
         error: toLogError(error),
       });
     }
+  });
+
+  router.get('/:id/transcript', async (req, res) => {
+    const db = await options.getDb();
+    const transcript = await getTranscript(db, req.params.id);
+    res.status(200).json({ data: transcript });
+  });
+
+  router.post('/:id/retry', async (req, res) => {
+    const db = await options.getDb();
+    const recording = await retryTranscription(db, req.params.id);
+    options.enqueueTranscription(req.params.id);
+    res.status(202).json({ data: recording });
   });
 
   router.get('/:id', async (req, res) => {

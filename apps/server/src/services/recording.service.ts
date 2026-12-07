@@ -17,6 +17,7 @@ import type { ParsedRecordingListQuery } from '../lib/pagination.js';
 import { logger, toLogError } from '../lib/logger.js';
 import { createRecordingRepository } from '../repositories/recording.repository.js';
 import type { MultipartFile } from '../lib/multipart.js';
+import { isProcessingStatus } from './recording-state.js';
 import { deleteRecordingDirectory } from './storage.service.js';
 
 export interface CreateRecordingInput {
@@ -195,4 +196,48 @@ export async function deleteRecording(
   await deleteRecordingDirectory(uploadDir, id);
 
   logger.info('recording_deleted', { recordingId: id });
+}
+
+/**
+ * 手动重试转写：仅 failed 且失败阶段为 transcribing 的录音可重试。
+ * 条件更新 failed → transcribing 抢占任务，保证并发点击只有一个请求成功入队。
+ */
+export async function retryTranscription(db: DbClient, id: string): Promise<RecordingDto> {
+  const repository = createRecordingRepository(db);
+  const recording = await repository.findById(id);
+
+  if (!recording) {
+    throw new AppError('NOT_FOUND', '录音不存在或已被删除');
+  }
+
+  const status = recording.status as RecordingStatus;
+  if (status !== 'failed') {
+    throw new AppError(
+      'CONFLICT',
+      isProcessingStatus(status) ? '转写任务正在处理中，请稍候' : '当前状态无需重试',
+    );
+  }
+
+  if (recording.failedStage !== 'transcribing') {
+    throw new AppError('CONFLICT', '当前失败阶段暂不支持重试');
+  }
+
+  const claimed = await repository.transitionStatus(id, ['failed'], {
+    status: 'transcribing',
+    failedStage: null,
+    errorCode: null,
+    errorMessage: null,
+    retryCount: 0,
+  });
+  if (!claimed) {
+    throw new AppError('CONFLICT', '重试任务已被其他请求领取');
+  }
+
+  const updated = await repository.findById(id);
+  if (!updated) {
+    throw new AppError('NOT_FOUND', '录音不存在或已被删除');
+  }
+
+  logger.info('transcription_retry_requested', { recordingId: id });
+  return toRecordingDto(updated);
 }

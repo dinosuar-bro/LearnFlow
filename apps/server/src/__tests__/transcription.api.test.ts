@@ -7,6 +7,7 @@ import {
   type AsrProvider,
   type AsrTranscription,
 } from '../providers/asr/index.js';
+import { createTranscriptRepository } from '../repositories/transcript.repository.js';
 import type { ApiTestContext } from './support/api-test-context.js';
 import { createApiTestContext } from './support/api-test-context.js';
 
@@ -129,9 +130,9 @@ describe('上传后异步转写', () => {
     expect(detail.body.data.status).toBe('transcribed');
   });
 
-  it('ASR 失败时标记 failed 并记录阶段与错误码，不写转写', async () => {
+  it('不可重试错误直接标记 failed，不写转写', async () => {
     handler = async () => {
-      throw new AsrProviderError('上游 500', { kind: 'server', retryable: true, status: 500 });
+      throw new AsrProviderError('请求不合法', { kind: 'client', retryable: false, status: 400 });
     };
 
     const response = await upload().expect(201);
@@ -146,6 +147,7 @@ describe('上传后异步转写', () => {
     expect(detail.body.data.errorCode).toBe('ASR_FAILED');
     expect(detail.body.data.errorMessage).toBe('转写失败，请稍后重试');
     expect(detail.body.data.retryCount).toBe(0);
+    expect(calls).toBe(1);
     expect(await context.db.transcript.count()).toBe(0);
   });
 
@@ -187,5 +189,198 @@ describe('上传后异步转写', () => {
       .expect(200);
     expect(detail.body.data.status).toBe('transcribed');
     expect(await context.db.transcript.count()).toBe(1);
+  });
+});
+
+describe('自动重试', () => {
+  it('两次可重试错误后成功，retryCount 落库', async () => {
+    handler = async () => {
+      if (calls < 3) {
+        throw new AsrProviderError('网络抖动', { kind: 'network', retryable: true });
+      }
+      return FIXTURE;
+    };
+
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.retryCount).toBe(2);
+    expect(calls).toBe(3);
+    expect(await context.db.transcript.count()).toBe(1);
+    expect(await context.db.transcriptSegment.count()).toBe(2);
+  });
+
+  it('重试 3 次仍失败后进入 failed', async () => {
+    handler = async () => {
+      throw new AsrProviderError('持续超时', { kind: 'timeout', retryable: true });
+    };
+
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('failed');
+    expect(detail.body.data.failedStage).toBe('transcribing');
+    expect(detail.body.data.errorCode).toBe('ASR_FAILED');
+    expect(detail.body.data.retryCount).toBe(3);
+    expect(calls).toBe(4);
+    expect(await context.db.transcript.count()).toBe(0);
+  });
+
+  it('分段不合法的结果不写库，直接 failed', async () => {
+    handler = async () => ({
+      ...FIXTURE,
+      segments: [{ startMs: 1_000, endMs: 500, text: '倒序分段', confidence: null }],
+    });
+
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('failed');
+    expect(detail.body.data.errorCode).toBe('PROCESSING_FAILED');
+    expect(detail.body.data.errorMessage).toContain('结束时间必须大于开始时间');
+    expect(calls).toBe(1);
+    expect(await context.db.transcript.count()).toBe(0);
+  });
+});
+
+describe('POST /api/v1/recordings/:id/retry', () => {
+  async function createFailedRecording(): Promise<string> {
+    handler = async () => {
+      throw new AsrProviderError('不可重试', { kind: 'client', retryable: false });
+    };
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+    expect(calls).toBe(1);
+    return id;
+  }
+
+  it('失败后可手动重试成功并重置 retryCount', async () => {
+    const id = await createFailedRecording();
+    handler = async () => FIXTURE;
+
+    const retry = await request(context.app)
+      .post(`/api/v1/recordings/${id}/retry`)
+      .expect(202);
+    expect(retry.body.data.status).toBe('transcribing');
+    expect(retry.body.data.retryCount).toBe(0);
+    expect(retry.body.data.errorCode).toBeNull();
+
+    await context.waitForIdle();
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.retryCount).toBe(0);
+    expect(calls).toBe(2);
+    expect(await context.db.transcript.count()).toBe(1);
+  });
+
+  it('自动重试耗尽后手动重试会重置 retryCount', async () => {
+    handler = async () => {
+      throw new AsrProviderError('持续超时', { kind: 'timeout', retryable: true });
+    };
+    const created = await upload().expect(201);
+    const id = created.body.data.id as string;
+    await context.waitForIdle();
+    expect(calls).toBe(4);
+    const failed = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(failed.body.data.retryCount).toBe(3);
+
+    handler = async () => FIXTURE;
+    await request(context.app).post(`/api/v1/recordings/${id}/retry`).expect(202);
+    await context.waitForIdle();
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.retryCount).toBe(0);
+    expect(calls).toBe(5);
+  });
+
+  it('手动重试覆盖旧转写，只保留一套分段', async () => {
+    const id = await createFailedRecording();
+    await createTranscriptRepository(context.db).createWithSegments({
+      recordingId: id,
+      fullText: '旧转写',
+      language: 'zh-CN',
+      asrProvider: 'old',
+      segments: [{ seqNo: 0, startMs: 0, endMs: 500, text: '旧分段' }],
+    });
+    handler = async () => FIXTURE;
+
+    await request(context.app).post(`/api/v1/recordings/${id}/retry`).expect(202);
+    await context.waitForIdle();
+
+    const transcript = await context.db.transcript.findUnique({
+      where: { recordingId: id },
+      include: { segments: true },
+    });
+    expect(await context.db.transcript.count()).toBe(1);
+    expect(transcript?.fullText).toBe(FIXTURE.text);
+    expect(transcript?.asrProvider).toBe('fake');
+    expect(transcript?.segments).toHaveLength(2);
+  });
+
+  it('并发两次重试只执行一次，另一个返回 409', async () => {
+    const id = await createFailedRecording();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    handler = async () => {
+      await gate;
+      return FIXTURE;
+    };
+
+    const responses = await Promise.all([
+      request(context.app).post(`/api/v1/recordings/${id}/retry`),
+      request(context.app).post(`/api/v1/recordings/${id}/retry`),
+    ]);
+    try {
+      expect(responses.map((response) => response.status).sort()).toEqual([202, 409]);
+    } finally {
+      release();
+    }
+
+    await context.waitForIdle();
+    expect(calls).toBe(2);
+    expect(await context.db.transcript.count()).toBe(1);
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${id}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('transcribed');
+  });
+
+  it('非 failed 状态返回 409，录音不存在返回 404', async () => {
+    const response = await upload().expect(201);
+    const id = response.body.data.id as string;
+    await context.waitForIdle();
+
+    const conflict = await request(context.app)
+      .post(`/api/v1/recordings/${id}/retry`)
+      .expect(409);
+    expect(conflict.body.error.code).toBe('CONFLICT');
+
+    const missing = await request(context.app)
+      .post('/api/v1/recordings/01a25001-0000-7000-8000-000000000000/retry')
+      .expect(404);
+    expect(missing.body.error.code).toBe('NOT_FOUND');
   });
 });
