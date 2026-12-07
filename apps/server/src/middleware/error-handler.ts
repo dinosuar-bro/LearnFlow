@@ -29,6 +29,7 @@ function sendError(
   code: ErrorCode,
   message: string,
   details?: ApiErrorDetail[],
+  headers?: Record<string, string>,
 ): void {
   const body: ApiErrorBody = {
     error: {
@@ -37,6 +38,11 @@ function sendError(
       ...(details ? { details } : {}),
     },
   };
+  if (headers) {
+    for (const [name, value] of Object.entries(headers)) {
+      res.setHeader(name, value);
+    }
+  }
   res.status(status).json(body);
 }
 
@@ -65,7 +71,7 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, next) => {
       code: error.code,
       status: error.status,
     });
-    sendError(res, error.status, error.code, error.message, error.details);
+    sendError(res, error.status, error.code, error.message, error.details, error.headers);
     return;
   }
 

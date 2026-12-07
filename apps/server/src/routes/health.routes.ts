@@ -1,9 +1,13 @@
 import { Router } from 'express';
 import type { ApiSuccess, HealthDto } from '@learnflow/shared';
 
-export const healthRouter = Router();
+export function createHealthRouter(): Router {
+  const router = Router();
 
-healthRouter.get('/', (_req, res) => {
-  const body: ApiSuccess<HealthDto> = { data: { status: 'ok' } };
-  res.status(200).json(body);
-});
+  router.get('/', (_req, res) => {
+    const body: ApiSuccess<HealthDto> = { data: { status: 'ok' } };
+    res.status(200).json(body);
+  });
+
+  return router;
+}
