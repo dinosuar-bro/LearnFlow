@@ -4,7 +4,7 @@
 - 实施日期：2026-12-07
 - 对应计划：`docs/developments.md` 4.3 P2（原排期 D3～D5，12/09～12/11）
 - 关联决策：`docs/adr/0001-mvp-decisions.md`
-- 状态：后端已通过 PR #5 合入 `origin/dev`（合并提交 `a36184b`）；前端与文档 PR #6 待合并
+- 状态：后端 PR #5、前端与文档 PR #6 均已合入 `origin/dev`；M1 tag `v0.1.0-m1` 已创建并推送（`fe65b6e`）
 
 ## 1. 结论
 
@@ -79,7 +79,7 @@ multipart 流
 | 列表筛选 | 支持状态筛选 | P2 提供全部/待处理/已完成/失败 | P2 只有 `uploaded` 与 seed 的 `ready`；`transcribing`/`structuring` 由 P3 加入 |
 | AC-03 测试 | 上传 >200 MB | 集成测试注入 1 MB 上限，验证同一 413 路径；共享常量测试断言 200 MB | 避免 CI 传输 200 MB；生产阈值仍为 `MAX_AUDIO_BYTES` |
 | 首页 | P1 健康检查页 | 改为录音列表，移除占位首页与 `api/health` | P2 的 `/` 按需求就是录音列表；健康检查仍保留 `/api/v1/health` |
-| M1 tag | 合并后在 `dev` 打 `v0.1.0-m1` | 待两个 PR 合并后执行 | tag 必须在 `dev` 合并提交上创建 |
+| M1 tag | 合并后在 `dev` 打 `v0.1.0-m1` | 已在 `dev` 创建并推送 annotated tag `v0.1.0-m1`（指向 `fe65b6e`） | 计划动作已完成 |
 
 ## 4. 验证结果
 
