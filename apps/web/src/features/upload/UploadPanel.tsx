@@ -124,6 +124,7 @@ export default function UploadPanel({
     cancel();
     reset();
     setError(null);
+    setOpen(false);
   };
 
   return (
