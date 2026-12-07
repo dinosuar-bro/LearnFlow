@@ -2,31 +2,74 @@ import express from 'express';
 import type { Express } from 'express';
 import { MAX_AUDIO_BYTES } from '@learnflow/shared';
 import { env } from './config/env.js';
-import type { DbClient } from './db/client.js';
+import type { PrismaClient } from './generated/prisma/client.js';
+import { logger, toLogError } from './lib/logger.js';
 import { cors } from './middleware/cors.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { createAsrProviderFromEnv, type AsrProvider } from './providers/asr/index.js';
 import { createApiRouter } from './routes/index.js';
+import { createTaskQueue, type TaskQueue } from './services/task-queue.service.js';
+import { createTranscriptionService } from './services/transcription.service.js';
 
 export interface AppOptions {
   /** 测试注入独立数据库；不传时首次访问业务接口才建立进程级连接。 */
-  db?: DbClient;
+  db?: PrismaClient;
   uploadDir?: string;
   maxUploadBytes?: number;
+  /** 测试注入固定 provider；不传时按 `ASR_PROVIDER` 创建。 */
+  asrProvider?: AsrProvider;
+  /** 自动重试退避，测试传 0 避免真实等待；生产使用服务默认值。 */
+  transcriptionRetryDelaysMs?: readonly number[];
+}
+
+export interface AppRuntime {
+  app: Express;
+  transcriptionQueue: TaskQueue;
 }
 
 export function createApp(options: AppOptions = {}): Express {
+  return createAppRuntime(options).app;
+}
+
+/** 同时返回内部队列，便于测试等待异步转写完成；生产入口只用 `app`。 */
+export function createAppRuntime(options: AppOptions = {}): AppRuntime {
   const app = express();
   app.disable('x-powered-by');
 
-  const getDb = async (): Promise<DbClient> => {
+  const getDb = async (): Promise<PrismaClient> => {
     if (options.db) {
       return options.db;
     }
     const { prisma } = await import('./db/prisma.js');
     return prisma;
   };
+
+  const uploadDir = options.uploadDir ?? env.uploadDir;
+  const maxUploadBytes = options.maxUploadBytes ?? MAX_AUDIO_BYTES;
+  const asrProvider = options.asrProvider ?? createAsrProviderFromEnv();
+
+  const transcriptionService = createTranscriptionService({
+    getDb,
+    uploadDir,
+    provider: asrProvider,
+    ...(options.transcriptionRetryDelaysMs
+      ? { retryDelaysMs: options.transcriptionRetryDelaysMs }
+      : {}),
+  });
+  const transcriptionQueue = createTaskQueue({
+    concurrency: 1,
+    run: async (recordingId) => {
+      await transcriptionService.transcribeRecording(recordingId);
+    },
+    onTaskError: (recordingId, error) => {
+      logger.error('transcription_task_crashed', {
+        recordingId,
+        error: toLogError(error),
+      });
+    },
+  });
 
   app.use(requestId);
   app.use(cors);
@@ -37,13 +80,16 @@ export function createApp(options: AppOptions = {}): Express {
     '/api/v1',
     createApiRouter({
       getDb,
-      uploadDir: options.uploadDir ?? env.uploadDir,
-      maxUploadBytes: options.maxUploadBytes ?? MAX_AUDIO_BYTES,
+      uploadDir,
+      maxUploadBytes,
+      enqueueTranscription: (recordingId) => {
+        transcriptionQueue.enqueue(recordingId);
+      },
     }),
   );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return app;
+  return { app, transcriptionQueue };
 }

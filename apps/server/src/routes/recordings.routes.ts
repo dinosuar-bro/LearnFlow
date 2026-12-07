@@ -14,16 +14,20 @@ import {
   getRecording,
   getRecordingModel,
   listRecordings,
+  retryTranscription,
 } from '../services/recording.service.js';
 import {
   cleanupTempFile,
   statAudioFile,
 } from '../services/storage.service.js';
+import { getTranscript } from '../services/transcript.service.js';
 
 export interface RecordingsRouterOptions {
   getDb: () => Promise<DbClient>;
   uploadDir: string;
   maxUploadBytes: number;
+  /** 建档成功后异步投递转写任务；HTTP 响应不等待转写完成。 */
+  enqueueTranscription: (recordingId: string) => void;
 }
 
 /** 录音生命周期路由：只做参数解析与响应，业务逻辑在 recording.service。 */
@@ -41,6 +45,7 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
       const db = await options.getDb();
       const recording = await createRecordingFromUpload(db, options.uploadDir, upload);
       committed = true;
+      options.enqueueTranscription(recording.id);
       res.status(201).json({ data: recording });
     } finally {
       if (!committed) {
@@ -112,6 +117,19 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
         error: toLogError(error),
       });
     }
+  });
+
+  router.get('/:id/transcript', async (req, res) => {
+    const db = await options.getDb();
+    const transcript = await getTranscript(db, req.params.id);
+    res.status(200).json({ data: transcript });
+  });
+
+  router.post('/:id/retry', async (req, res) => {
+    const db = await options.getDb();
+    const recording = await retryTranscription(db, req.params.id);
+    options.enqueueTranscription(req.params.id);
+    res.status(202).json({ data: recording });
   });
 
   router.get('/:id', async (req, res) => {

@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'ASR_FAILED',
   'LLM_FAILED',
   'PROCESSING_FAILED',
+  'INTERRUPTED',
   'INTERNAL_ERROR',
 ] as const;
 
@@ -28,6 +29,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, number> = {
   ASR_FAILED: 502,
   LLM_FAILED: 502,
   PROCESSING_FAILED: 500,
+  INTERRUPTED: 500,
   INTERNAL_ERROR: 500,
 };
 

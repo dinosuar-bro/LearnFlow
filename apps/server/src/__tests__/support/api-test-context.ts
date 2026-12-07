@@ -4,9 +4,11 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Express } from 'express';
-import { createApp } from '../../app.js';
+import { createAppRuntime } from '../../app.js';
 import { createPrismaClient } from '../../db/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { AsrProvider } from '../../providers/asr/index.js';
+import type { TaskQueue } from '../../services/task-queue.service.js';
 
 const serverRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const prismaCli = join(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');
@@ -16,13 +18,19 @@ export interface ApiTestContext {
   db: PrismaClient;
   uploadDir: string;
   tempDir: string;
+  transcriptionQueue: TaskQueue;
+  waitForIdle: () => Promise<void>;
   close: () => Promise<void>;
 }
 
 /** 建立独立 SQLite 与上传目录，避免接口测试污染 data/、storage/。 */
-export async function createApiTestContext(options: {
-  maxUploadBytes?: number;
-} = {}): Promise<ApiTestContext> {
+export async function createApiTestContext(
+  options: {
+    maxUploadBytes?: number;
+    asrProvider?: AsrProvider;
+    transcriptionRetryDelaysMs?: readonly number[];
+  } = {},
+): Promise<ApiTestContext> {
   const tempRoot = join(serverRoot, '.tmp-tests');
   mkdirSync(tempRoot, { recursive: true });
   const tempDir = mkdtempSync(join(tempRoot, 'api-'));
@@ -45,20 +53,26 @@ export async function createApiTestContext(options: {
   }
 
   const db = await createPrismaClient(databaseUrl);
-  const app = createApp({
+  const runtime = createAppRuntime({
     db,
     uploadDir,
     ...(options.maxUploadBytes !== undefined
       ? { maxUploadBytes: options.maxUploadBytes }
       : {}),
+    ...(options.asrProvider ? { asrProvider: options.asrProvider } : {}),
+    transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
   });
+  const waitForIdle = (): Promise<void> => runtime.transcriptionQueue.waitForIdle();
 
   return {
-    app,
+    app: runtime.app,
     db,
     uploadDir,
     tempDir,
+    transcriptionQueue: runtime.transcriptionQueue,
+    waitForIdle,
     close: async () => {
+      await waitForIdle();
       await db.$disconnect();
       rmSync(tempDir, { recursive: true, force: true });
     },
