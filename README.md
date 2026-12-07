@@ -6,15 +6,14 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P1 工程底座与数据层已完成**（2026-12-06）：
+**P2 录音生命周期已完成**（2026-12-07）：上传 → 列表 → 详情 → 播放 → 删除已在本机跑通，待合并到 `origin/dev`。
 
-- `packages/shared`：Recording / Transcript / KnowledgePoint / Todo / Flashcard DTO、统一错误码、状态枚举、分页与文本上限；
-- `apps/server`：Prisma 7 + SQLite（`better-sqlite3` 驱动适配器）、6 张表与 `0001_init` 迁移、幂等 seed、5 个仓储骨架；
-- `apps/server`：Express 5 应用、requestId、结构化日志、CORS 白名单、统一错误体、`/api/v1/health`；
-- `apps/web`：Ant Design 主题、路由、布局、404 页、HTTP 客户端与错误码中文映射；
-- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，11 个测试覆盖契约、迁移、seed、级联删除、健康检查与错误体。
+- `apps/server`：`POST/GET/GET :id/DELETE /api/v1/recordings` 与 `GET /api/v1/recordings/:id/audio`；流式 multipart、扩展名/MIME/magic bytes 校验、200 MB 上限、原子落盘、游标分页、级联删除、Range 206/416；
+- `apps/web`：上传弹窗（拖拽/选择、进度、取消）、列表筛选与加载更多、详情页、自定义播放器、删除二次确认、空/加载/错误三态；
+- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，全仓 30 个测试；服务端覆盖 AC-02、AC-03、AC-07 与 Range 行为；
+- 本机用真实 multipart 上传 10 分钟 WAV（52.9 MB，0.29 s 返回 201），并用 Chrome 无头浏览器走通上传、播放、删除。
 
-下一步 P2 接入录音上传、列表、详情、删除与 Range 播放。完整排期见 [`docs/developments.md`](docs/developments.md)，P1 实施记录见 [`docs/implementation/p1-foundation.md`](docs/implementation/p1-foundation.md)。
+P1 工程底座（共享契约、Prisma 数据层、Express 健康检查、前端壳）已于 2026-12-06 完成。下一步 P3 接入 ASR 转写、状态机与分段阅读。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`docs/implementation/p1-foundation.md`](docs/implementation/p1-foundation.md) 与 [`docs/implementation/p2-recording.md`](docs/implementation/p2-recording.md)。
 
 ## 环境要求
 
@@ -80,10 +79,13 @@ LearnFlow/
 │  ├─ web/                  # React + Vite + AntD + TailwindCSS + TanStack Query
 │  │  └─ src/
 │  │     ├─ api/            # 接口函数
+│  │     ├─ components/     # 播放器、空态、错误态等通用组件
+│  │     ├─ features/       # upload / recordings 业务组件
+│  │     ├─ hooks/          # useRecordings、useAudioPlayer
 │  │     ├─ layouts/        # 应用布局
-│  │     ├─ lib/            # HTTP 客户端、错误码中文映射
-│  │     ├─ pages/          # 页面
-│  │     ├─ router.tsx      # 路由与 404
+│  │     ├─ lib/            # HTTP、错误码中文映射、格式化
+│  │     ├─ pages/          # 列表页、详情页、404
+│  │     ├─ router.tsx      # 路由
 │  │     └─ theme.ts        # AntD 主题
 │  └─ server/
 │     ├─ prisma/            # schema、migrations、seed 入口
@@ -91,10 +93,11 @@ LearnFlow/
 │     └─ src/
 │        ├─ config/         # 环境变量与路径解析
 │        ├─ db/             # Prisma 客户端、迁移测试、seed 实现
-│        ├─ lib/            # AppError、结构化日志
-│        ├─ middleware/     # requestId、CORS、错误处理、请求日志
+│        ├─ lib/            # AppError、日志、multipart、文件类型、Range、分页
+│        ├─ middleware/     # requestId、CORS、错误处理、请求日志、上传接收
 │        ├─ repositories/   # 唯一接触 Prisma 的数据访问层
-│        └─ routes/         # 只做参数校验与调用 service
+│        ├─ routes/         # 只做参数校验与调用 service
+│        └─ services/       # 录音生命周期、存储与后续编排
 ├─ packages/
 │  └─ shared/               # 前后端共享 DTO、错误码、枚举、上限
 ├─ docs/
@@ -118,6 +121,23 @@ LearnFlow/
 - **seed**：固定 ID 写入一条演示录音/转写/知识点/待办/卡片，重复执行不重复写入；`P6` 会补充验收数据。
 - **生成客户端**：`apps/server/src/generated/prisma` 不入库，由 `prisma generate` 重建（`typecheck` / `build` / `test` / `dev` 前自动执行）。
 
+## P2 录音 API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/api/v1/recordings` | multipart：`title`、`language`、`audio`；201 |
+| GET | `/api/v1/recordings` | `status`、`cursor`、`limit`；返回 `{ data, meta }` |
+| GET | `/api/v1/recordings/:id` | 详情；不返回服务端文件路径 |
+| DELETE | `/api/v1/recordings/:id` | 204，级联删除 DB 数据与音频目录 |
+| GET | `/api/v1/recordings/:id/audio` | 音频流；支持单段 Range（200/206/416） |
+
+上传约定：
+
+- 支持 mp3 / m4a / wav / webm，单文件 ≤200 MB；扩展名、MIME、magic bytes 三者必须一致；
+- 文件先写 `storage/tmp/`，校验通过后原子移动到 `storage/recordings/{id}/original.{ext}`；
+- 413/415 不产生数据库记录，临时文件会被清理；
+- 上传阶段 `durationMs=0`（未知），详情页用浏览器音频元数据回显，P3 转写后回填。
+
 ## 数据与密钥
 
 - 真实 `.env` 永不入库；只提交 `.env.example`。
@@ -138,7 +158,9 @@ pnpm test
 - 共享契约测试：错误码映射、状态枚举、音频上限、错误体识别；
 - 数据库测试：空库迁移 → seed → 重复 seed 幂等 → 查询 → 删除知识点置空来源 → 删除录音级联清理；
 - HTTP 测试：健康检查、requestId 透传、404、非法 JSON、CORS 白名单；
-- 前端页面验证：本机启动 `pnpm dev` 后打开 <http://localhost:5173>，健康检查显示「正常」，访问不存在的路径显示 404 页面。
+- 录音 API 测试：上传/列表/详情/删除、415/413 与临时文件清理、游标分页与状态筛选、Range 206/416、删除级联；
+- 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
+- 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、列表、详情播放与删除；截图见 [`docs/implementation/p2-recording.md`](docs/implementation/p2-recording.md)。
 
 ## 分支与提交
 
@@ -147,11 +169,12 @@ pnpm test
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。后续功能分支从最新 `dev` 切出。
+P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端已通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（合并提交 `a36184b`）；P2 前端与文档见 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6)。后续功能分支从最新 `dev` 切出。
 
 ## 相关文档
 
 - [P1 实施记录](docs/implementation/p1-foundation.md)
+- [P2 实施记录](docs/implementation/p2-recording.md)
 - [三周 MVP 开发计划](docs/developments.md)
 - [软件需求规格说明书](docs/requirements/03-软件需求规格说明书.md)
 - [ER 图与数据模型](docs/requirements/02-ER图.md)

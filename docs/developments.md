@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06），P2 待开始。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1 交付与偏差见 `docs/implementation/p1-foundation.md`。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端已通过 PR #5 合入 `dev`（2026-12-07），前端与文档 PR #6 待合并。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`。
 
 ---
 
@@ -313,15 +313,17 @@ git push -u origin dev
 
 **任务**
 
-- [ ] `POST /api/v1/recordings`：multipart 流式写临时文件，校验扩展名、MIME、magic bytes，限制 200 MB；成功原子重命名并建档，返回 201；
-- [ ] 失败清理临时文件；413/415 不产生记录与落盘文件；
-- [ ] `GET /api/v1/recordings`：按创建时间倒序分页，支持状态筛选；
-- [ ] `GET /api/v1/recordings/:id`：元数据、状态、错误信息；
-- [ ] `DELETE /api/v1/recordings/:id`：删除 DB 级联数据 + 音频目录；删除失败记录补偿日志；
-- [ ] `GET /api/v1/recordings/:id/audio`：支持 Range，206/416，防路径穿越；
-- [ ] 前端：拖拽/选择上传、标题/语言表单、进度提示（可 stretch）、列表、状态标签、详情、播放器、删除二次确认；
-- [ ] 空/加载/错误三态；错误码映射到 AntD `message`；
-- [ ] 测试 AC-02、AC-03、AC-07；Range 单测/接口测试。
+- [x] `POST /api/v1/recordings`：multipart 流式写临时文件，校验扩展名、MIME、magic bytes，限制 200 MB；成功原子重命名并建档，返回 201；
+- [x] 失败清理临时文件；413/415 不产生记录与落盘文件；
+- [x] `GET /api/v1/recordings`：按创建时间倒序分页，支持状态筛选；
+- [x] `GET /api/v1/recordings/:id`：元数据、状态、错误信息；
+- [x] `DELETE /api/v1/recordings/:id`：删除 DB 级联数据 + 音频目录；删除失败记录补偿日志；
+- [x] `GET /api/v1/recordings/:id/audio`：支持 Range，206/416，防路径穿越；
+- [x] 前端：拖拽/选择上传、标题/语言表单、进度提示（可 stretch）、列表、状态标签、详情、播放器、删除二次确认；
+- [x] 空/加载/错误三态；错误码映射到 AntD `message`；
+- [x] 测试 AC-02、AC-03、AC-07；Range 单测/接口测试。
+
+> 实施偏差：multipart 解析使用自研流式解析器、未新增依赖；上传阶段 `durationMs=0`，详情页用音频元数据回显；AC-03 集成测试注入 1 MB 上限验证同一 413 路径。详见 `docs/implementation/p2-recording.md`。
 
 **文件与分支**
 
@@ -332,11 +334,11 @@ git push -u origin dev
 
 **退出标准**
 
-- 上传 10 分钟 mp3，2 秒内返回 201，列表出现记录；
-- 详情页可播放、可拖动进度条；`Range: bytes=0-1023` 返回 206；
-- 伪造 `.mp3` 返回 415；超 200 MB 返回 413；无残留文件；
-- 删除后 DB 无孤儿行、音频文件不存在；
-- M1 演示脚本可完整走通“上传 → 列表 → 详情 → 播放 → 删除”。
+- [x] 上传 10 分钟 WAV，秒级返回 201，列表出现记录（本机无 mp3 编码器，用同一条流式链路验证大文件）；
+- [x] 详情页可播放、可拖动进度条；`Range: bytes=0-1023` 返回 206；
+- [x] 伪造 `.mp3` 返回 415；超 200 MB 返回 413；无残留文件；
+- [x] 删除后 DB 无孤儿行、音频文件不存在；
+- [x] M1 演示脚本可完整走通“上传 → 列表 → 详情 → 播放 → 删除”。
 
 **合并动作**
 
