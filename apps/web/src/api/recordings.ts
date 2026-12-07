@@ -1,0 +1,70 @@
+import type { PaginationMeta, RecordingDto, RecordingStatus } from '@learnflow/shared';
+import {
+  API_BASE_URL,
+  apiRequest,
+  apiRequestWithMeta,
+  uploadFormData,
+  type UploadOptions,
+} from '../lib/http';
+
+export interface RecordingListParams {
+  status?: RecordingStatus;
+  cursor?: string;
+  limit?: number;
+}
+
+export interface RecordingListResult {
+  items: RecordingDto[];
+  meta: PaginationMeta;
+}
+
+export function fetchRecordings(params: RecordingListParams = {}): Promise<RecordingListResult> {
+  const search = new URLSearchParams();
+  if (params.status) {
+    search.set('status', params.status);
+  }
+  if (params.cursor) {
+    search.set('cursor', params.cursor);
+  }
+  if (params.limit) {
+    search.set('limit', String(params.limit));
+  }
+
+  const query = search.toString();
+  return apiRequestWithMeta<RecordingDto[]>(`/recordings${query ? `?${query}` : ''}`).then(
+    (result) => ({
+      items: result.data,
+      meta: result.meta ?? { nextCursor: null, hasMore: false },
+    }),
+  );
+}
+
+export function fetchRecording(id: string): Promise<RecordingDto> {
+  return apiRequest<RecordingDto>(`/recordings/${encodeURIComponent(id)}`);
+}
+
+export function deleteRecording(id: string): Promise<void> {
+  return apiRequest<void>(`/recordings/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export interface UploadRecordingInput extends UploadOptions {
+  file: File;
+  title: string;
+  language: string;
+}
+
+export function uploadRecording(input: UploadRecordingInput): Promise<RecordingDto> {
+  const formData = new FormData();
+  formData.append('title', input.title);
+  formData.append('language', input.language);
+  formData.append('audio', input.file, input.file.name);
+
+  return uploadFormData<RecordingDto>('/recordings', formData, {
+    onProgress: input.onProgress,
+    signal: input.signal,
+  });
+}
+
+export function recordingAudioUrl(id: string): string {
+  return `${API_BASE_URL}/recordings/${encodeURIComponent(id)}/audio`;
+}
