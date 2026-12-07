@@ -25,6 +25,17 @@ function readNumber(name: string, fallback: number, min: number, max: number): n
   return parsed;
 }
 
+function readChoice<T extends string>(name: string, fallback: T, allowed: readonly T[]): T {
+  const raw = process.env[name]?.trim();
+  if (!raw) {
+    return fallback;
+  }
+  if (!(allowed as readonly string[]).includes(raw)) {
+    throw new Error(`环境变量 ${name} 必须是 ${allowed.join(' / ')} 之一`);
+  }
+  return raw as T;
+}
+
 /**
  * Prisma 7 的 datasource URL 由 prisma.config.ts 提供，相对路径按该文件所在目录解析；
  * 服务端运行时的驱动适配器按进程工作目录解析。这里统一转成绝对路径，避免两种入口不一致。
@@ -55,6 +66,12 @@ export const env = {
   logLevel: readString('LOG_LEVEL', 'info'),
   databaseUrl: normalizeDatabaseUrl(readString('DATABASE_URL', 'file:../../data/learnflow.db')),
   uploadDir: resolveFromServerRoot(readString('UPLOAD_DIR', '../../storage')),
+
+  asrProvider: readChoice('ASR_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
+  asrBaseUrl: readString('ASR_BASE_URL', ''),
+  asrApiKey: readString('ASR_API_KEY', ''),
+  asrModel: readString('ASR_MODEL', ''),
+  asrTimeoutMs: readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000),
 } as const;
 
 export type Env = typeof env;
