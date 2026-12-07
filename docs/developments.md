@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 已实施并通过本地验证（2026-12-07），分支 `feature/recording-api`、`feature/recording-ui` 待合并。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端已通过 PR #5 合入 `dev`（2026-12-07），前端与文档 PR #6 待合并。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`。
 
 ---
 

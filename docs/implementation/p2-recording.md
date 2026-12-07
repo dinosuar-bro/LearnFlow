@@ -4,7 +4,7 @@
 - 实施日期：2026-12-07
 - 对应计划：`docs/developments.md` 4.3 P2（原排期 D3～D5，12/09～12/11）
 - 关联决策：`docs/adr/0001-mvp-decisions.md`
-- 状态：代码与本地验证完成；分支 `feature/recording-api`、`feature/recording-ui` 待合并到 `origin/dev`
+- 状态：后端已通过 PR #5 合入 `origin/dev`（合并提交 `a36184b`）；前端与文档 PR #6 待合并
 
 ## 1. 结论
 
