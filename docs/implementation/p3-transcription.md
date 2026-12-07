@@ -4,7 +4,7 @@
 - 实施日期：2026-12-07
 - 对应计划：`docs/developments.md` 4.4 P3（原排期 D6～D9，12/14～12/17）
 - 关联决策：`docs/adr/0001-mvp-decisions.md`（Q2 OpenAI 兼容 ASR、Q4 单机单用户）
-- 状态：本地完成并通过全量门禁；三个功能分支为堆叠分支，**尚未推送或合并到 `dev`**；真实 ASR 冒烟待供应商密钥
+- 状态：P3 已通过 PR #8、#9、#10 按顺序合入 `dev`（2026-12-07）；真实 ASR 冒烟待供应商密钥
 
 ## 1. 结论
 
@@ -82,7 +82,7 @@ POST /recordings（201，status=uploaded）
 | `INTERRUPTED` 错误码 | P5 使用 | P3 恢复即引入共享错误码与前端文案 | 提前统一，避免私有字符串 |
 | 真实 ASR 冒烟 | D9 前若密钥可用则执行 | 未执行，仅 Mock + 真实适配器单测 | 当前无真实供应商密钥，按计划留到发布前冒烟 |
 | 时长回填 | P2 记录期望 P3 回填 `duration_ms` | 未回填；详情页仍用浏览器音频元数据 | P3 计划未列该任务，避免扩大范围；P4/P6 可补 |
-| 分支合并 | 三个分支分别 PR → `dev` | 本地堆叠 `asr-provider → transcription-pipeline → transcript-ui` | 本轮按小任务逐步提交，未推送；合并顺序与 rebase 见第 5 节 |
+| 分支合并 | 三个分支分别 PR → `dev` | 通过堆叠 PR `#8 → #9 → #10` 按顺序 Squash 合入 `dev` | PR 合并顺序与 rebase 方式见第 5 节 |
 | 前端测试 | AC-08 页面实测 | 无前端自动化测试，使用本机浏览器 + CDP 实测 | 前端暂无测试基础设施，不引入新依赖 |
 
 ## 4. 验证结果
@@ -127,7 +127,7 @@ curl.exe -sS -X POST `
 
 ![P3 失败与重试](screens/p3-failed.png)
 
-## 5. 分支与合并建议
+## 5. 分支与合并记录
 
 | 顺序 | 分支 | 提交 | 合并方式 |
 | --- | --- | --- | --- |
@@ -136,7 +136,7 @@ curl.exe -sS -X POST `
 | 3 | `feature/transcript-ui` | `ba6cefd` | 再 rebase 到合并后的 `dev`，PR → `dev`，Squash |
 | 4 | 本记录 | P3-6 文档提交 | 可随 `transcript-ui` 或单独 `chore/docs-p3` 合并 |
 
-> 三个分支是堆叠关系，尚未推送。合并时按上表顺序，前一个合入 `dev` 后再 rebase 后一个，避免 PR 重复包含前序提交。
+> 三个分支是堆叠关系，已按 PR #8 → #9 → #10 顺序合入 `dev`。每个前置 PR 合并后，对下一个分支 rebase 到最新 `dev` 并改 PR base，避免重复包含前序提交；最终均以 Squash 进入 `dev`。
 
 ## 6. 已知限制与风险
 

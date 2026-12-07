@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已在本地完成并通过全量门禁（2026-12-07），三个分支为堆叠分支，尚未推送或合并。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已通过 PR #8、#9、#10 按顺序合入 `dev`（2026-12-07）。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`。
 
 ---
 
@@ -350,7 +350,7 @@ git push -u origin dev
 
 ### 4.4 P3：转写链路与阅读（D6～D9，12/14～12/17）
 
-**实际完成：2026-12-07（较计划提前）。** 交付与偏差见 `docs/implementation/p3-transcription.md`；三个分支为本地堆叠分支，尚未推送或合并。
+**实际完成：2026-12-07（较计划提前）。** 交付与偏差见 `docs/implementation/p3-transcription.md`；三个分支已按 PR #8、#9、#10 合入 `dev`。
 
 **目标**：上传后异步转写，状态可见、失败可重试、转写分段可阅读并定位播放。
 
@@ -389,7 +389,7 @@ git push -u origin dev
 - 合并顺序：`asr-provider` → `transcription-pipeline` → `transcript-ui`；
 - 均 Squash merge；`transcription-pipeline` 合并前必须通过并发重试测试；
 - 真实 provider 适配器可先合并但保持开关关闭；发布前必须打开做一次冒烟。
-- 实际：三个分支为本地堆叠分支，尚未推送；合并时按上表顺序，前一个合入 `dev` 后再 rebase 后一个。
+- 实际：三个分支已按 PR #8、#9、#10 顺序合入 `dev`（2026-12-07）；前置 PR 合并后已 rebase 下一个分支并改 base，均 Squash 合并。
 
 ---
 
