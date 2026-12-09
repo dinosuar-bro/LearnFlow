@@ -9,7 +9,9 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { createAsrProviderFromEnv, type AsrProvider } from './providers/asr/index.js';
+import { createLlmProviderFromEnv, type LlmProvider } from './providers/llm/index.js';
 import { createApiRouter } from './routes/index.js';
+import { createExtractionService } from './services/extraction.service.js';
 import { createTaskQueue, type TaskQueue } from './services/task-queue.service.js';
 import { createTranscriptionService } from './services/transcription.service.js';
 
@@ -20,6 +22,8 @@ export interface AppOptions {
   maxUploadBytes?: number;
   /** 测试注入固定 provider；不传时按 `ASR_PROVIDER` 创建。 */
   asrProvider?: AsrProvider;
+  /** 测试注入固定 provider；不传时按 `LLM_PROVIDER` 创建。 */
+  llmProvider?: LlmProvider;
   /** 自动重试退避，测试传 0 避免真实等待；生产使用服务默认值。 */
   transcriptionRetryDelaysMs?: readonly number[];
 }
@@ -27,6 +31,7 @@ export interface AppOptions {
 export interface AppRuntime {
   app: Express;
   transcriptionQueue: TaskQueue;
+  extractionQueue: TaskQueue;
 }
 
 export function createApp(options: AppOptions = {}): Express {
@@ -49,6 +54,7 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
   const uploadDir = options.uploadDir ?? env.uploadDir;
   const maxUploadBytes = options.maxUploadBytes ?? MAX_AUDIO_BYTES;
   const asrProvider = options.asrProvider ?? createAsrProviderFromEnv();
+  const llmProvider = options.llmProvider ?? createLlmProviderFromEnv();
 
   const transcriptionService = createTranscriptionService({
     getDb,
@@ -58,10 +64,29 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
       ? { retryDelaysMs: options.transcriptionRetryDelaysMs }
       : {}),
   });
-  const transcriptionQueue = createTaskQueue({
+
+  const extractionService = createExtractionService({ getDb, provider: llmProvider });
+  const extractionQueue = createTaskQueue({
     concurrency: 1,
     run: async (recordingId) => {
-      await transcriptionService.transcribeRecording(recordingId);
+      await extractionService.structureRecording(recordingId);
+    },
+    onTaskError: (recordingId, error) => {
+      logger.error('extraction_task_crashed', {
+        recordingId,
+        error: toLogError(error),
+      });
+    },
+  });
+
+  const transcriptionQueue = createTaskQueue({
+    concurrency: 1,
+    // 转写成功后再投递结构化任务；两个队列各自串行，避免 HTTP 请求等待整条链路。
+    run: async (recordingId) => {
+      const outcome = await transcriptionService.transcribeRecording(recordingId);
+      if (outcome === 'transcribed') {
+        extractionQueue.enqueue(recordingId);
+      }
     },
     onTaskError: (recordingId, error) => {
       logger.error('transcription_task_crashed', {
@@ -85,11 +110,14 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
       enqueueTranscription: (recordingId) => {
         transcriptionQueue.enqueue(recordingId);
       },
+      enqueueExtraction: (recordingId) => {
+        extractionQueue.enqueue(recordingId);
+      },
     }),
   );
 
   app.use(notFoundHandler);
   app.use(errorHandler);
 
-  return { app, transcriptionQueue };
+  return { app, transcriptionQueue, extractionQueue };
 }

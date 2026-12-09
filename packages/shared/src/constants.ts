@@ -57,6 +57,20 @@ export const ALLOWED_AUDIO_MIME_TYPES = [
 /** 自动重试上限；超过后只允许用户手动重试。 */
 export const MAX_AUTO_RETRY_COUNT = 3;
 
+/**
+ * LLM 抽取的切窗参数与单窗口输出上限。
+ * 提示词与 Schema 校验共用同一组常量，避免「提示词允许、校验拒绝」的漂移。
+ */
+export const EXTRACTION_LIMITS = {
+  windowMaxCharacters: 6_000,
+  windowMaxSegments: 60,
+  windowOverlapSegments: 2,
+  knowledgePointsPerWindow: 8,
+  todosPerWindow: 6,
+  flashcardsPerWindow: 8,
+  sourceIdLength: 64,
+} as const;
+
 /** 数据库字段长度在 SQLite 中不生效，服务端按同一组上限校验。 */
 export const TEXT_LIMITS = {
   recordingTitle: 200,

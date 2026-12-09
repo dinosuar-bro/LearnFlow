@@ -8,6 +8,7 @@ import { createAppRuntime } from '../../app.js';
 import { createPrismaClient } from '../../db/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { AsrProvider } from '../../providers/asr/index.js';
+import type { LlmProvider } from '../../providers/llm/index.js';
 import type { TaskQueue } from '../../services/task-queue.service.js';
 
 const serverRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -19,6 +20,7 @@ export interface ApiTestContext {
   uploadDir: string;
   tempDir: string;
   transcriptionQueue: TaskQueue;
+  extractionQueue: TaskQueue;
   waitForIdle: () => Promise<void>;
   close: () => Promise<void>;
 }
@@ -28,6 +30,7 @@ export async function createApiTestContext(
   options: {
     maxUploadBytes?: number;
     asrProvider?: AsrProvider;
+    llmProvider?: LlmProvider;
     transcriptionRetryDelaysMs?: readonly number[];
   } = {},
 ): Promise<ApiTestContext> {
@@ -60,9 +63,14 @@ export async function createApiTestContext(
       ? { maxUploadBytes: options.maxUploadBytes }
       : {}),
     ...(options.asrProvider ? { asrProvider: options.asrProvider } : {}),
+    ...(options.llmProvider ? { llmProvider: options.llmProvider } : {}),
     transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
   });
-  const waitForIdle = (): Promise<void> => runtime.transcriptionQueue.waitForIdle();
+  // 转写任务结束后才会投递结构化任务，因此先等转写空闲，再等结构化空闲。
+  const waitForIdle = async (): Promise<void> => {
+    await runtime.transcriptionQueue.waitForIdle();
+    await runtime.extractionQueue.waitForIdle();
+  };
 
   return {
     app: runtime.app,
@@ -70,6 +78,7 @@ export async function createApiTestContext(
     uploadDir,
     tempDir,
     transcriptionQueue: runtime.transcriptionQueue,
+    extractionQueue: runtime.extractionQueue,
     waitForIdle,
     close: async () => {
       await waitForIdle();

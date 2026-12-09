@@ -46,6 +46,11 @@ export function createKnowledgePointRepository(db: DbClient) {
       return db.knowledgePoint.update({ where: { id }, data });
     },
 
+    async deleteByRecordingId(recordingId: string): Promise<number> {
+      const result = await db.knowledgePoint.deleteMany({ where: { recordingId } });
+      return result.count;
+    },
+
     deleteById(id: string): Promise<KnowledgePoint> {
       return db.knowledgePoint.delete({ where: { id } });
     },

@@ -72,6 +72,12 @@ export const env = {
   asrApiKey: readString('ASR_API_KEY', ''),
   asrModel: readString('ASR_MODEL', ''),
   asrTimeoutMs: readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000),
+
+  llmProvider: readChoice('LLM_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
+  llmBaseUrl: readString('LLM_BASE_URL', 'https://api.deepseek.com'),
+  llmApiKey: readString('LLM_API_KEY', ''),
+  llmModel: readString('LLM_MODEL', 'deepseek-chat'),
+  llmTimeoutMs: readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
 } as const;
 
 export type Env = typeof env;

@@ -39,6 +39,10 @@ export function createTodoRepository(db: DbClient) {
       });
     },
 
+    findById(id: string): Promise<TodoEntity | null> {
+      return db.todo.findUnique({ where: { id } });
+    },
+
     setStatus(id: string, status: TodoStatus): Promise<TodoEntity> {
       return db.todo.update({
         where: { id },
@@ -47,6 +51,11 @@ export function createTodoRepository(db: DbClient) {
           completedAt: status === 'completed' ? new Date() : null,
         },
       });
+    },
+
+    async deleteByRecordingId(recordingId: string): Promise<number> {
+      const result = await db.todo.deleteMany({ where: { recordingId } });
+      return result.count;
     },
 
     deleteById(id: string): Promise<TodoEntity> {

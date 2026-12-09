@@ -124,7 +124,7 @@ describe('recoverInterruptedRecordings', () => {
     const detail = await request(context.app)
       .get('/api/v1/recordings/recover-retry')
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(await context.db.transcript.count()).toBe(1);
   });
 });

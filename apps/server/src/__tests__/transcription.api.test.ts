@@ -74,7 +74,7 @@ describe('上传后异步转写', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.failedStage).toBeNull();
     expect(detail.body.data.errorCode).toBeNull();
 
@@ -127,7 +127,7 @@ describe('上传后异步转写', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
   });
 
   it('不可重试错误直接标记 failed，不写转写', async () => {
@@ -187,7 +187,7 @@ describe('上传后异步转写', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(await context.db.transcript.count()).toBe(1);
   });
 });
@@ -208,7 +208,7 @@ describe('自动重试', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(2);
     expect(calls).toBe(3);
     expect(await context.db.transcript.count()).toBe(1);
@@ -300,7 +300,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(0);
     expect(calls).toBe(2);
     expect(await context.db.transcript.count()).toBe(1);
@@ -326,7 +326,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(0);
     expect(calls).toBe(5);
   });
@@ -382,7 +382,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
   });
 
   it('非 failed 状态返回 409，录音不存在返回 404', async () => {
