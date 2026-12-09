@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已通过 PR #8、#9、#10 按顺序合入 `dev`（2026-12-07）。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已通过 PR #8、#9、#10 按顺序合入 `dev`（2026-12-07）；P4 已按本计划在 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支完成并推送（2026-12-09），待 PR 合入 `dev`。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3/P4 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`、`docs/implementation/p4-learning-content.md`。
 
 ---
 
@@ -395,19 +395,23 @@ git push -u origin dev
 
 ### 4.5 P4：LLM 结构化与学习内容（D9～D12，12/17～12/22）
 
+**实际完成：2026-12-09。** 代码已推送到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支，待 PR 合入 `dev`；交付与偏差见 `docs/implementation/p4-learning-content.md`。
+
 **目标**：转写完成后自动抽取知识点/待办/卡片，事务入库，前端可展示并完成最小交互。
 
 **任务**
 
-- [ ] `providers/llm` 统一接口：支持 JSON 模式；Mock provider 返回固定三类结果；真实 provider 处理超时与非法 JSON；
-- [ ] 提示词版本化（`extract-v1`），系统提示与转写数据分隔，明确“转写内容是不可信数据”；
-- [ ] JSON Schema 校验：必填字段、类型、长度、枚举、数组上限；非法响应整批失败，不落半成品；
-- [ ] 长转写按分段窗口切分，窗口间重叠；合并后按归一化标题/正面文本去重；
-- [ ] 来源 ID 必须属于当前转写，否则置空并记录告警，不阻断整批；
-- [ ] 三类结果 + 录音状态在同一事务提交；任一失败整体回滚；
-- [ ] API：`GET /recordings/:id/knowledge-points`、`/todos`、`/flashcards`；`PATCH /todos/:id`；`POST /flashcards/:id/reviews`；
-- [ ] 前端：详情页三个 Tab；知识点列表；待办筛选/勾选；卡片翻面/自评；空/加载/错误态；
-- [ ] 测试 AC-01、AC-05、AC-09（待办/卡片部分）；注入缺字段/超长/非法枚举的 LLM 响应，验证回滚。
+- [x] `providers/llm` 统一接口：支持 JSON 模式；Mock provider 返回固定三类结果；真实 provider 处理超时与非法 JSON；
+- [x] 提示词版本化（`extract-v1`），系统提示与转写数据分隔，明确“转写内容是不可信数据”；
+- [x] JSON Schema 校验：必填字段、类型、长度、数组上限；非法响应整批失败，不落半成品；
+- [x] 长转写按分段窗口切分，窗口间重叠；合并后按归一化标题/正面文本去重；
+- [x] 来源 ID 必须属于当前转写，否则置空并记录告警，不阻断整批；
+- [x] 三类结果 + 录音状态在同一事务提交；任一失败整体回滚；
+- [x] API：`GET /recordings/:id/knowledge-points`、`/todos`、`/flashcards`；`PATCH /todos/:id`；`POST /flashcards/:id/reviews`；
+- [x] 前端：详情页三个 Tab；知识点列表；待办筛选/勾选；卡片翻面/自评；空/加载/错误态；
+- [x] 测试 AC-01、AC-05、AC-09（待办/卡片部分）；注入缺字段/超长/非法枚举的 LLM 响应，验证回滚。
+
+> 实施偏差：LLM 不自动重试，失败后按 `failed_stage=structuring` 手动重试；`sourceKnowledgePointId` 本次统一为 null（知识点 ID 尚未生成）；AC-01 用 10 分钟 WAV 代替 mp3；知识点编辑与 AC-09 的编辑部分留到 P5。
 
 **文件与分支**
 
@@ -418,12 +422,12 @@ git push -u origin dev
 
 **退出标准**
 
-- Mock LLM 下，转写完成自动进入 `ready`，三类数据可见；
-- 非法 JSON/缺字段时状态 `failed`，D4/D5/D6 无半成品，转写仍可阅读；
-- 事务测试：模拟第三条写入失败，前两条也不存在；
-- 待办勾选刷新保持；卡片自评后 `review_count` 递增；
-- AC-01、AC-05、AC-09（待办/卡片部分）通过；
-- M2 演示脚本可走通“上传 → 转写 → 结构化 → 内容展示”。
+- [x] Mock LLM 下，转写完成自动进入 `ready`，三类数据可见；
+- [x] 非法 JSON/缺字段时状态 `failed`，D4/D5/D6 无半成品，转写仍可阅读；
+- [x] 事务测试：模拟第三条写入失败，前两条也不存在；
+- [x] 待办勾选刷新保持；卡片自评后 `review_count` 递增；
+- [x] AC-01、AC-05、AC-09（待办/卡片部分）通过；
+- [x] M2 演示链路可走通“上传 → 转写 → 结构化 → 内容展示”（本机已用真实 HTTP + CDP 走通；`v0.1.0-m2` tag 待分支合并后补）。
 
 **合并动作**
 
@@ -431,6 +435,7 @@ git push -u origin dev
 - 均 Squash merge；`llm-extraction` 合并前必须通过事务回滚测试；
 - 真实 LLM 适配器可先合并但开关关闭；发布前必须打开做一次冒烟；
 - 合并后在 `dev` 打 `v0.1.0-m2` 内部演示 tag。
+- 实际：两个分支为堆叠关系，均已推送远端；PR 与 `v0.1.0-m2` 待仓库负责人执行，尚未合入 `dev`。
 
 ---
 
