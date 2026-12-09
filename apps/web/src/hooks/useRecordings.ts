@@ -45,7 +45,7 @@ export function useDeleteRecording() {
   });
 }
 
-/** 手动重试转写：成功后把详情缓存更新为 transcribing，并清掉旧转写缓存。 */
+/** 手动重试：成功后更新详情缓存，并清掉旧的转写/学习内容缓存，等待重新生成。 */
 export function useRetryTranscription(id: string | undefined) {
   const queryClient = useQueryClient();
 
@@ -54,6 +54,9 @@ export function useRetryTranscription(id: string | undefined) {
     onSuccess: async (recording) => {
       queryClient.setQueryData(['recording', id], recording);
       queryClient.removeQueries({ queryKey: ['transcript', id] });
+      queryClient.removeQueries({ queryKey: ['knowledge-points', id] });
+      queryClient.removeQueries({ queryKey: ['todos', id] });
+      queryClient.removeQueries({ queryKey: ['flashcards', id] });
       await queryClient.invalidateQueries({ queryKey: ['recordings'] });
     },
   });

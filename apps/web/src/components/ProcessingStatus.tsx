@@ -15,17 +15,18 @@ export default function ProcessingStatus({
   retrying?: boolean;
 }) {
   if (status === 'failed') {
-    const canRetry = failedStage === 'transcribing' && Boolean(onRetry);
+    const isStructuring = failedStage === 'structuring';
+    const canRetry = Boolean(failedStage) && Boolean(onRetry);
     return (
       <Alert
         type="error"
         showIcon
-        message={failedStage === 'structuring' ? '内容整理失败' : '转写失败'}
+        message={isStructuring ? '内容整理失败' : '转写失败'}
         description={errorMessage ?? '处理过程中出现错误，请稍后重试。'}
         action={
           canRetry ? (
             <Button size="small" danger onClick={onRetry} loading={retrying}>
-              重试转写
+              {isStructuring ? '重试整理' : '重试转写'}
             </Button>
           ) : undefined
         }
