@@ -9,6 +9,7 @@ import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
 import { createAsrProviderFromEnv, type AsrProvider } from './providers/asr/index.js';
+import { createAudioProcessorFromEnv, type AudioProcessor } from './providers/audio/index.js';
 import { createLlmProviderFromEnv, type LlmProvider } from './providers/llm/index.js';
 import { createApiRouter } from './routes/index.js';
 import { createExtractionService } from './services/extraction.service.js';
@@ -22,6 +23,11 @@ export interface AppOptions {
   maxUploadBytes?: number;
   /** 测试注入固定 provider；不传时按 `ASR_PROVIDER` 创建。 */
   asrProvider?: AsrProvider;
+  /**
+   * 测试注入音频预处理器；显式传 `null` 表示关闭预处理（测试默认），
+   * 不传时按 `AUDIO_PROVIDER` 决定；避免单测意外依赖本机 ffmpeg。
+   */
+  audioProcessor?: AudioProcessor | null;
   /** 测试注入固定 provider；不传时按 `LLM_PROVIDER` 创建。 */
   llmProvider?: LlmProvider;
   /** 自动重试退避，测试传 0 避免真实等待；生产使用服务默认值。 */
@@ -55,11 +61,17 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
   const maxUploadBytes = options.maxUploadBytes ?? MAX_AUDIO_BYTES;
   const asrProvider = options.asrProvider ?? createAsrProviderFromEnv();
   const llmProvider = options.llmProvider ?? createLlmProviderFromEnv();
+  // 只有「完全未传」时才读环境变量；显式传 null 表示本次明确关闭预处理。
+  const audioProcessor =
+    options.audioProcessor === undefined
+      ? createAudioProcessorFromEnv()
+      : options.audioProcessor;
 
   const transcriptionService = createTranscriptionService({
     getDb,
     uploadDir,
     provider: asrProvider,
+    audioProcessor,
     ...(options.transcriptionRetryDelaysMs
       ? { retryDelaysMs: options.transcriptionRetryDelaysMs }
       : {}),

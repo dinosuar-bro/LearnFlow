@@ -48,7 +48,8 @@
 | --- | --- | --- |
 | 登录、注册、权限、多用户 | MVP 单用户；公网部署前必须补 | v0.2 |
 | MySQL 迁移 | 只保证 repository/migration 不写 SQLite 专有语法 | 后续 |
-| 实时流式转写、说话人分离、降噪/转码 | 超出 MVP | 不做 |
+| 实时流式转写、说话人分离 | 超出 MVP | 不做 |
+| ~~降噪/转码~~ | 已于 2026-12-13 作为可选预处理落地（`AUDIO_PROVIDER`），默认关闭 | 见 `docs/plans/ffmpeg-audio-preprocess.md` |
 | 转写逐字校对、版本历史 | 用来源分段定位缓解 | v0.2 |
 | 课程/标签、分享、协作 | 以录音为唯一组织维度 | 后续 |
 | 间隔重复算法、复习统计 | 只做翻面 + 自评 + 次数 | 后续 |
@@ -412,6 +413,8 @@ git push -u origin dev
 - [x] 测试 AC-01、AC-05、AC-09（待办/卡片部分）；注入缺字段/超长/非法枚举的 LLM 响应，验证回滚。
 
 > 实施偏差：LLM 不自动重试，失败后按 `failed_stage=structuring` 手动重试；`sourceKnowledgePointId` 本次统一为 null（知识点 ID 尚未生成）；AC-01 用 10 分钟 WAV 代替 mp3；知识点编辑与 AC-09 的编辑部分留到 P5。
+
+> **追加交付（2026-12-13）**：音频预处理（FFmpeg 转码 + 降噪 + 按静音切分）作为 P3.5 落在 `providers/audio/`，默认 `AUDIO_PROVIDER=none` 不影响既有链路。计划见 `docs/plans/ffmpeg-audio-preprocess.md`，实施记录见 `docs/implementation/p3-5-audio-preprocess.md`。
 
 **文件与分支**
 

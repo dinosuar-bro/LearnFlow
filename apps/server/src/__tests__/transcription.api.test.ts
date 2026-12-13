@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AsrProviderError,
   type AsrProvider,
@@ -41,10 +41,6 @@ function upload(title = '第 1 讲 转写测试') {
     .field('title', title)
     .field('language', 'zh-CN')
     .attach('audio', AUDIO_BYTES, { filename: 'lecture.mp3', contentType: 'audio/mpeg' });
-}
-
-function flush(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 beforeAll(async () => {
@@ -117,11 +113,20 @@ describe('上传后异步转写', () => {
     const response = await upload().expect(201);
     const id = response.body.data.id as string;
 
-    expect(context.transcriptionQueue.getStats().running).toBe(1);
-    await flush();
-    expect(calls).toBe(1);
+    try {
+      expect(context.transcriptionQueue.getStats().running).toBe(1);
+      await vi.waitFor(
+        () => {
+          expect(calls).toBe(1);
+        },
+        { timeout: 5_000, interval: 25 },
+      );
+    } finally {
+      // 断言失败也必须释放门闩，否则后续用例的 beforeEach 会卡在 waitForIdle，
+      // 被 Vitest 默认 10s hookTimeout 逐个判失败，掩盖真正的首个失败。
+      release();
+    }
 
-    release();
     await context.waitForIdle();
 
     const detail = await request(context.app)

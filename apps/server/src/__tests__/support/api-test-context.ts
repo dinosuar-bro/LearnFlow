@@ -8,6 +8,7 @@ import { createAppRuntime } from '../../app.js';
 import { createPrismaClient } from '../../db/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import type { AsrProvider } from '../../providers/asr/index.js';
+import type { AudioProcessor } from '../../providers/audio/index.js';
 import type { LlmProvider } from '../../providers/llm/index.js';
 import type { TaskQueue } from '../../services/task-queue.service.js';
 
@@ -31,6 +32,8 @@ export async function createApiTestContext(
     maxUploadBytes?: number;
     asrProvider?: AsrProvider;
     llmProvider?: LlmProvider;
+    /** 不传即关闭预处理，测试不依赖本机 ffmpeg；需要时显式注入 mock 或真实实现。 */
+    audioProcessor?: AudioProcessor | null;
     transcriptionRetryDelaysMs?: readonly number[];
   } = {},
 ): Promise<ApiTestContext> {
@@ -64,6 +67,7 @@ export async function createApiTestContext(
       : {}),
     ...(options.asrProvider ? { asrProvider: options.asrProvider } : {}),
     ...(options.llmProvider ? { llmProvider: options.llmProvider } : {}),
+    audioProcessor: options.audioProcessor ?? null,
     transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
   });
   // 转写任务结束后才会投递结构化任务，因此先等转写空闲，再等结构化空闲。
