@@ -15,6 +15,7 @@ export default function LearningContentPending({
   return (
     <div className="space-y-4">
       <ProcessingStatus
+        recording={recording}
         status={recording.status}
         failedStage={recording.failedStage}
         errorMessage={recording.errorMessage}

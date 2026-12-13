@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { RecordingStatus } from '@learnflow/shared';
+import type { FailedStage, RecordingStatus } from '@learnflow/shared';
 import {
   deleteRecording,
   fetchRecording,
@@ -50,7 +50,7 @@ export function useRetryTranscription(id: string | undefined) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => retryTranscription(id as string),
+    mutationFn: (stage?: FailedStage) => retryTranscription(id as string, stage),
     onSuccess: async (recording) => {
       queryClient.setQueryData(['recording', id], recording);
       queryClient.removeQueries({ queryKey: ['transcript', id] });

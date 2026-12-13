@@ -18,7 +18,7 @@ export interface ApiRouterOptions {
 export function createApiRouter(options: ApiRouterOptions): Router {
   const router = Router();
 
-  router.use('/health', createHealthRouter());
+  router.use('/health', createHealthRouter({ getDb: options.getDb }));
   router.use('/recordings', createRecordingsRouter(options));
   router.use('/todos', createTodosRouter({ getDb: options.getDb }));
   router.use('/knowledge-points', createKnowledgePointsRouter({ getDb: options.getDb }));

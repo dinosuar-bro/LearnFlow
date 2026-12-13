@@ -179,6 +179,7 @@ async function markFailed(options: {
 
   logger.error('transcription_failed', {
     recordingId: options.recordingId,
+    stage: 'transcribing',
     durationMs: Date.now() - options.startedAt,
     retryCount: options.retryCount,
     errorCode: failure.code,

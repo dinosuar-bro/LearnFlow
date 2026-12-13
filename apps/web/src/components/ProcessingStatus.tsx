@@ -1,13 +1,16 @@
-import { Alert, Button } from 'antd';
+import { Alert } from 'antd';
 import type { FailedStage, RecordingStatus } from '@learnflow/shared';
+import FailedBanner from './FailedBanner';
 
 export default function ProcessingStatus({
+  recording,
   status,
   failedStage,
   errorMessage,
   onRetry,
   retrying = false,
 }: {
+  recording?: Parameters<typeof FailedBanner>[0]['recording'];
   status: RecordingStatus;
   failedStage: FailedStage | null;
   errorMessage: string | null;
@@ -15,21 +18,15 @@ export default function ProcessingStatus({
   retrying?: boolean;
 }) {
   if (status === 'failed') {
-    const isStructuring = failedStage === 'structuring';
-    const canRetry = Boolean(failedStage) && Boolean(onRetry);
+    if (recording && recording.status === 'failed') {
+      return <FailedBanner recording={recording} onRetry={onRetry} retrying={retrying} />;
+    }
     return (
       <Alert
         type="error"
         showIcon
-        message={isStructuring ? '内容整理失败' : '转写失败'}
+        message={failedStage === 'structuring' ? '内容整理失败' : '转写失败'}
         description={errorMessage ?? '处理过程中出现错误，请稍后重试。'}
-        action={
-          canRetry ? (
-            <Button size="small" danger onClick={onRetry} loading={retrying}>
-              {isStructuring ? '重试整理' : '重试转写'}
-            </Button>
-          ) : undefined
-        }
       />
     );
   }

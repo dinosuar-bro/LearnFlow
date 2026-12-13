@@ -4,6 +4,7 @@ import { App, Button, Card, Descriptions, Space, Spin, Tabs, Typography } from '
 import type { RecordingStatus } from '@learnflow/shared';
 import AudioPlayer from '../components/AudioPlayer';
 import ErrorState from '../components/ErrorState';
+import FailedBanner from '../components/FailedBanner';
 import KnowledgeList from '../features/knowledge/KnowledgeList';
 import DeleteConfirm from '../features/recordings/DeleteConfirm';
 import StatusTag from '../features/recordings/StatusTag';
@@ -19,7 +20,12 @@ import {
   useRetryTranscription,
 } from '../hooks/useRecordings';
 import { ApiError } from '../lib/http';
-import { getErrorMessage } from '../lib/error-messages';
+import {
+  getErrorMessage,
+  getRecordingErrorText,
+  getStageLabel,
+  normalizeFailedStage,
+} from '../lib/error-messages';
 import {
   formatDateTime,
   formatDurationMs,
@@ -44,6 +50,8 @@ export default function RecordingDetailPage() {
   const player = useAudioPlayer(id ? recordingAudioUrl(id) : '');
   const [deleting, setDeleting] = useState(false);
   const [audioDurationSec, setAudioDurationSec] = useState(0);
+  // 失败时默认落到与失败阶段相关的 Tab，用户不用再自己找重试入口。
+  const [tabKey, setTabKey] = useState('transcript');
 
   const status = query.data?.status;
   const isProcessing = status ? PROCESSING_STATUSES.includes(status) : false;
@@ -59,6 +67,16 @@ export default function RecordingDetailPage() {
   useEffect(() => {
     setAudioDurationSec(0);
   }, [id]);
+
+  // 只在新进入一条失败录音时切换 Tab，之后允许用户自由切换，不被轮询覆盖。
+  useEffect(() => {
+    const stage = query.data?.status === 'failed' ? query.data.failedStage : null;
+    if (stage === 'structuring') {
+      setTabKey('knowledge');
+    } else if (stage === 'transcribing') {
+      setTabKey('transcript');
+    }
+  }, [id, query.data?.status, query.data?.failedStage]);
 
   const handleDelete = async () => {
     if (!id) {
@@ -80,9 +98,11 @@ export default function RecordingDetailPage() {
     if (!id) {
       return;
     }
+    // 按 failed_stage 重试：转写失败只重跑 ASR，结构化失败只重跑整理，避免整条链路重跑。
+    const stage = normalizeFailedStage(query.data?.failedStage ?? null);
     try {
-      await retryMutation.mutateAsync();
-      void message.success('已重新提交处理任务');
+      await retryMutation.mutateAsync(stage ?? undefined);
+      void message.success(stage === 'structuring' ? '已重新提交整理任务' : '已重新提交转写任务');
     } catch (error) {
       void message.error(getErrorMessage(error));
       void query.refetch();
@@ -157,8 +177,18 @@ export default function RecordingDetailPage() {
       </Card>
 
       <Card className="shadow-sm">
+        {recording.status === 'failed' ? (
+          <div className="mb-4">
+            <FailedBanner
+              recording={recording}
+              onRetry={() => void handleRetry()}
+              retrying={retryMutation.isPending}
+            />
+          </div>
+        ) : null}
         <Tabs
-          defaultActiveKey="transcript"
+          activeKey={tabKey}
+          onChange={setTabKey}
           items={[
             {
               key: 'transcript',
@@ -252,12 +282,14 @@ export default function RecordingDetailPage() {
               {
                 key: 'failedStage',
                 label: '失败阶段',
-                children: recording.failedStage ?? '—',
+                children: recording.failedStage ? getStageLabel(recording.failedStage) : '—',
               },
               {
                 key: 'errorCode',
-                label: '错误码',
-                children: recording.errorCode ?? '—',
+                label: '错误说明',
+                children: recording.errorCode
+                  ? `${getRecordingErrorText(recording.errorCode)}（${recording.errorCode}）`
+                  : '—',
               },
               {
                 key: 'retryCount',

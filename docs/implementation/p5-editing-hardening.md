@@ -3,7 +3,7 @@
 - 文档编号：LF-IMPL-P5-001
 - 实施日期：2026-12-13
 - 对应计划：`docs/developments.md` 4.6 P5（原排期 D12～D14，12/22～12/24）
-- 状态：进行中。第一批（小任务 1～2）已完成并验证；其余任务待后续批次
+- 状态：进行中。第一批（小任务 1～2）与第二批（小任务 3～4）已完成并验证；其余任务待后续批次
 
 ## 1. 任务拆分与小任务映射
 
@@ -13,8 +13,8 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | --- | --- | --- | --- |
 | 1 | 知识点编辑（服务端 PATCH + 校验 + 测试） | `feature/content-editing` | 已完成 |
 | 2 | 知识点编辑（前端编辑弹窗 + 列表入口 + 页面实测） | `feature/content-editing` | 已完成 |
-| 3 | 失败重试 UI + 错误码中文提示 | `feature/error-retry-hardening` | 待执行 |
-| 4 | 进程重启恢复 + 日志字段补齐 + 健康检查 | `feature/error-retry-hardening` | 待执行 |
+| 3 | 失败重试 UI + 错误码中文提示 | `feature/error-retry-hardening` | 已完成 |
+| 4 | 进程重启恢复 + 日志字段补齐 + 健康检查 | `feature/error-retry-hardening` | 已完成 |
 | 5 | 安全硬化（路径穿越、XSS、密钥扫描、错误响应脱敏） | `feature/error-retry-hardening` | 待执行 |
 | 6 | 兼容性与键盘可达性核查 + AC-02～AC-09/AC-12 回归 | `feature/error-retry-hardening` | 待执行 |
 | stretch | 转写搜索、待办/卡片增删改、上传取消、409 并发 | 视主链路情况 | 待定 |
@@ -29,6 +29,21 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 - 编辑成功后列表局部替换 + 失效缓存，刷新页面仍保持新值；
 - 前端新增编辑弹窗，只提交改动过的字段，未改动直接关闭且不发请求；校验与服务端一致，中文错误提示；
 - `pnpm typecheck`、`pnpm lint`、`pnpm test` 全绿；本机 HTTP + Edge 无头 CDP 实测通过。
+
+## 2.1 本批结论（小任务 3～4）
+
+计划书中 `feature/error-retry-hardening` 的重试与恢复部分已完成：
+
+- 失败横幅按 `failed_stage` 区分「转写失败 / 内容整理失败」，按钮文案随之切换为「重试转写 / 重试整理」，阶段缺失时按钮禁用；
+- 横幅同时展示服务端中文错误、按错误码给出的处理建议、`errorCode` 标签与已自动重试次数；
+- 重试请求显式携带 `stage`，服务端按阶段校验（不匹配 409），前端只在转写失败时重跑 ASR、整理失败时只重跑结构化；
+- 详情页失败时自动切到相关 Tab（转写失败→转写，整理失败→知识点），处理状态面板的「失败阶段 / 错误说明」改为中文；
+- 进程重启恢复：`recoverInterruptedRecordings` 改为「读取 + 条件更新」，避免覆盖并发推进的状态，并可选重新排队（默认不排队）；
+- 日志：新增白名单过滤与敏感信息脱敏（Bearer、API Key、`sk-` 前缀、URL 参数、本地绝对路径），失败日志补齐 `stage`；
+- 健康检查新增数据库探测（`db=ok|error`）与 `uptimeSeconds`，探测失败返回 503 且不暴露连接信息；
+- `pnpm typecheck`、`pnpm lint`、`pnpm test` 全绿（server 185 个）；本机重启恢复与 Edge 无头 CDP 实测通过。
+
+## 2.2 本批结论（小任务 1～2）
 
 ## 3. 交付内容
 
@@ -72,6 +87,31 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | 编辑入口 | 未指定 | 每条知识点行内「编辑」文本按钮 | 项目未安装 `@ant-design/icons`，按「最小依赖」原则未新增，用文字按钮 |
 | 分支 | `feature/content-editing` | 已从当前工作分支 `feature/learning-content-ui` 切出（堆叠分支） | P4 两个分支尚未合入 `dev`，需按顺序合并 |
 
+### 4.1 小任务 3～4 的交付与差异
+
+| 文件 | 改动 |
+| --- | --- |
+| `apps/web/src/components/FailedBanner.tsx` | 新增。失败横幅：阶段标题、中文错误、处理建议、错误码、重试次数、重试按钮 |
+| `apps/web/src/components/RetryButton.tsx` | 新增。按阶段生成「重试转写 / 重试整理」，阶段缺失禁用 |
+| `apps/web/src/components/ProcessingStatus.tsx` | 失败分支改为复用失败横幅，去掉旧的裸按钮 |
+| `apps/web/src/lib/error-messages.ts` | 追加 `FAILURE_HINTS`、阶段中文名/按钮文案、`normalizeFailedStage` |
+| `apps/web/src/api/recordings.ts`、`hooks/useRecordings.ts` | 重试请求可携带 `stage` |
+| `apps/web/src/pages/RecordingDetailPage.tsx` | 按阶段重试、失败时自动切 Tab、状态面板中文错误说明 |
+| `packages/shared/src/types/{api,recording}.ts` | `HealthDto` 增加 `uptimeSeconds` / `db`；新增 `RetryRecordingRequest` |
+| `apps/server/src/services/recovery.service.ts` | 恢复改为条件更新 + 可选重新排队，返回 `queued` |
+| `apps/server/src/lib/logger.ts` | 白名单过滤 + 敏感信息脱敏 + 导出 `sanitizeLogContext`、`redactText` |
+| `apps/server/src/routes/health.routes.ts` | 数据库探测（2s 超时），失败返回 503 |
+| `apps/server/src/index.ts` | 启动恢复后记录 `recovery_completed` |
+| `apps/server/src/services/{transcription,extraction}.service.ts` | 失败日志补齐 `stage` |
+| `apps/server/src/lib/__tests__/logger.test.ts` | 新增。脱敏 3 例 + 白名单/写盘 3 例 |
+| `apps/server/src/{__tests__/health,services/__tests__/recovery.service}.test.ts` | 新增健康探测 2 例、恢复 2 例，更新既有断言 |
+
+| 项 | 计划书 | 实际 | 原因 |
+| --- | --- | --- | --- |
+| 自动重跑中断任务 | 未要求 | 恢复默认只标失败，不自动排队；预留 `enqueue` 选项 | 避免重启瞬间批量调用外部服务，保留用户可控 |
+| 健康检查 | 「health.routes 追加」 | 增加数据库探测与运行时长，失败 503 | 便于判断重启是否完成、数据库是否可用 |
+| 日志实现 | 记录指定字段 | 追加白名单 + 脱敏 | 用白名单兜住「以后有人多传正文/路径」的情况 |
+
 ## 5. 验证结果
 
 ### 5.1 自动门禁
@@ -80,7 +120,7 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | --- | --- |
 | `pnpm typecheck` | 通过（shared / server / web） |
 | `pnpm lint` | 通过 |
-| `pnpm test` | 通过；server 175 个（新增 4 个知识点编辑用例）、shared 6 个 |
+| `pnpm test` | 通过；server 185 个（知识点编辑 4 + 日志 6 + 恢复 2 + 健康 2）、shared 6 个 |
 
 ### 5.2 本机 HTTP 实测（Mock ASR/LLM）
 
@@ -107,23 +147,69 @@ PATCH   { title: "   " } → 400 {"code":"VALIDATION_ERROR","message":"标题不
 
 截图：![P5 知识点编辑](screens/p5-knowledge-edit.png)
 
+### 5.4 重启恢复实测（本机，真实进程）
+
+```text
+# 重启前：手工插入一条 status=structuring 的遗留录音
+{"id":"p5-demo-interrupting","status":"structuring","retryCount":1}
+
+# 停服务 → 重新启动，启动日志：
+{"level":"warn","message":"recovery_interrupted_recordings","transcribing":0,"structuring":1,"queued":0,"total":1}
+{"level":"info","message":"recovery_completed","transcribing":0,"structuring":1,"total":1}
+
+# 重启后：
+{"id":"p5-demo-interrupting","status":"failed","failedStage":"structuring","errorCode":"INTERRUPTED","errorMessage":"服务重启导致任务中断，请重试","retryCount":1}
+
+# 健康检查（数据库探测）：
+{"data":{"status":"ok","uptimeSeconds":41,"db":"ok"}}
+```
+
+错误码→阶段不匹配时服务端拒绝：
+
+```text
+POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
+→ 409 {"error":{"code":"CONFLICT","message":"当前失败阶段为 structuring，不能按 transcribing 重试"}}
+```
+
+### 5.5 失败 UI 实测（Edge 无头 + CDP，1280×720 视口）
+
+| 场景 | 结果 |
+| --- | --- |
+| 转写失败（`ASR_FAILED`） | 标题「转写失败」、按钮「重试转写」、含处理建议与 `ASR_FAILED` 标签、含「已自动重试 3 次」、默认停在转写 Tab |
+| 整理失败（`LLM_FAILED`） | 标题「内容整理失败」、按钮「重试整理」、默认自动切到知识点 Tab、含整理相关建议 |
+| 重启中断（`INTERRUPTED`） | 横幅文案「内容整理失败 · 服务重启导致任务中断，请重试 · 服务重启时任务尚未完成…· INTERRUPTED · 已自动重试 3 次」 |
+| 处理状态面板 | 「失败阶段」「错误说明」均为中文，页面不再出现 `structuring` 等原始枚举 |
+| 点击「重试整理」 | 发出 POST，提示「已重新提交整理任务」，横幅随状态变化消失 |
+| 浏览器控制台错误 | 0 个 |
+
+截图：
+
+![P5 转写失败横幅](screens/p5-failed-asr.png)
+
+![P5 整理失败横幅](screens/p5-failed-structuring.png)
+
 ## 6. 提交记录
 
 | 顺序 | 分支 | 内容 | 状态 |
 | --- | --- | --- | --- |
-| 1 | `feature/content-editing` | 知识点 PATCH、编辑弹窗、测试、本文档与截图 | 待提交 |
+| 1 | `feature/content-editing` | 知识点 PATCH、编辑弹窗、测试、本文档与截图 | 已提交 `6fd2c0f` |
+| 2 | `feature/error-retry-hardening` | 失败重试 UI、恢复、日志、健康检查、测试 | 待提交 |
 
-> 一次性冒烟脚本（HTTP PATCH 与 CDP 驱动）用后已删除，未沉淀到 `scripts/`。
+> 一次性冒烟脚本（HTTP PATCH、失败数据构造、CDP 驱动）用后已删除，未沉淀到 `scripts/`；演示数据已清理。
 
 ## 7. 已知限制与风险
 
 1. **排序不可编辑**：知识点顺序仍由抽取时的 `sortOrder` 决定；手动调整需扩展接口。
 2. **无并发冲突检测**：两个标签页同时编辑同一条知识点时后写覆盖先写。计划书把 409 并发列为 stretch，本批未实现。
 3. **编辑不触发重新整理**：手动编辑后再次「重试整理」会以 LLM 结果整体覆盖，当前没有保护提示。
-4. **前端无自动化测试**：编辑弹窗以 CDP 实测为准，未引入组件测试框架。
-5. **堆叠分支**：`feature/content-editing` 基于尚未合并的 `feature/learning-content-ui`，合并顺序不能颠倒。
+4. **前端无自动化测试**：编辑弹窗与失败横幅以 CDP 实测为准，未引入组件测试框架。
+5. **堆叠分支**：`feature/content-editing` 基于尚未合并的 `feature/learning-content-ui`；`feature/error-retry-hardening` 又基于 `content-editing`，合并顺序不能颠倒。
+6. **恢复仅支持单实例**：仍按「启动时一次性扫描」判定中断；多实例部署需改为心跳/超时机制。
+7. **恢复不自动重跑**：这是有意为之，用户需要手动点重试；若希望自动恢复，可在启动时传入 `enqueue`。
+8. **日志白名单需维护**：新增日志字段若不在白名单内会被静默丢弃，需要在 `logger.ts` 第 26 行的 `ALLOWED_FIELDS` 中登记。
 
-## 8. 下一批（小任务 3～4）
+## 8. 下一批（小任务 5～6）
 
-- 失败重试 UI：按 `failed_stage` 展示转写/结构化重试入口，错误码映射中文提示；
-- 进程重启恢复：验证 `INTERRUPTED` 标记与可重试，补齐 `requestId / recordingId / stage / durationMs / errorCode` 日志字段与健康检查。
+- 安全硬化：路径穿越、XSS、密钥扫描、错误响应脱敏核查与修复；
+- 兼容性与键盘可达性核查（Chrome/Edge 最近两个大版本、1280×720 无横向滚动、上传/播放/勾选/翻面可键盘完成）；
+- AC-02～AC-09、AC-12 回归。

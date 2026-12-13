@@ -28,3 +28,8 @@ export interface CreateRecordingRequest {
 export interface RecordingListQuery extends PaginationQuery {
   status?: RecordingStatus;
 }
+
+/** POST /recordings/:id/retry 的可选请求体；不传时服务端按 failed_stage 自动选择。 */
+export interface RetryRecordingRequest {
+  stage?: FailedStage;
+}

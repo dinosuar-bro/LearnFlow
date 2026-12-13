@@ -24,6 +24,10 @@ export type ApiResponse<T> = ApiSuccess<T> | ApiErrorBody;
 
 export interface HealthDto {
   status: 'ok';
+  /** 进程已运行秒数，用于确认服务是否刚重启。 */
+  uptimeSeconds?: number;
+  /** 数据库探测结果；未配置探测时不返回。 */
+  db?: 'ok' | 'error';
 }
 
 /** 前端识别失败响应时使用，避免把外部报文当成错误体。 */
