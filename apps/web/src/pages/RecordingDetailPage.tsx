@@ -4,8 +4,11 @@ import { App, Button, Card, Descriptions, Space, Spin, Tabs, Typography } from '
 import type { RecordingStatus } from '@learnflow/shared';
 import AudioPlayer from '../components/AudioPlayer';
 import ErrorState from '../components/ErrorState';
+import KnowledgeList from '../features/knowledge/KnowledgeList';
 import DeleteConfirm from '../features/recordings/DeleteConfirm';
 import StatusTag from '../features/recordings/StatusTag';
+import FlashcardList from '../features/review/FlashcardList';
+import TodoList from '../features/todo/TodoList';
 import TranscriptPanel from '../features/transcript/TranscriptPanel';
 import { recordingAudioUrl } from '../api/recordings';
 import { useAudioPlayer } from '../hooks/useAudioPlayer';
@@ -79,7 +82,7 @@ export default function RecordingDetailPage() {
     }
     try {
       await retryMutation.mutateAsync();
-      void message.success('已重新提交转写');
+      void message.success('已重新提交处理任务');
     } catch (error) {
       void message.error(getErrorMessage(error));
       void query.refetch();
@@ -171,6 +174,39 @@ export default function RecordingDetailPage() {
                 />
               ),
             },
+            {
+              key: 'knowledge',
+              label: '知识点',
+              children: (
+                <KnowledgeList
+                  recording={recording}
+                  onRetry={() => void handleRetry()}
+                  retrying={retryMutation.isPending}
+                />
+              ),
+            },
+            {
+              key: 'todos',
+              label: '待办',
+              children: (
+                <TodoList
+                  recording={recording}
+                  onRetry={() => void handleRetry()}
+                  retrying={retryMutation.isPending}
+                />
+              ),
+            },
+            {
+              key: 'flashcards',
+              label: '卡片',
+              children: (
+                <FlashcardList
+                  recording={recording}
+                  onRetry={() => void handleRetry()}
+                  retrying={retryMutation.isPending}
+                />
+              ),
+            },
           ]}
         />
       </Card>
@@ -236,7 +272,7 @@ export default function RecordingDetailPage() {
             ]}
           />
           <Text type="secondary" className="mt-3 block text-xs">
-            转写完成后可在上方查看分段；点击时间戳定位播放。结构化内容将在后续阶段接入。
+            处理完成后会自动生成知识点、待办与复习卡片，可切换上方 Tab 查看；点击转写时间戳可定位播放。
           </Text>
         </Card>
       </div>

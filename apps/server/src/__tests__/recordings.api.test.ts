@@ -175,7 +175,7 @@ describe('GET /api/v1/recordings', () => {
     const transcribed = await request(context.app)
       .get('/api/v1/recordings?status=transcribed')
       .expect(200);
-    expect(transcribed.body.data).toHaveLength(3);
+    expect(transcribed.body.data).toHaveLength(0);
 
     const uploaded = await request(context.app)
       .get('/api/v1/recordings?status=uploaded')
@@ -185,7 +185,7 @@ describe('GET /api/v1/recordings', () => {
     const ready = await request(context.app)
       .get('/api/v1/recordings?status=ready')
       .expect(200);
-    expect(ready.body.data).toHaveLength(0);
+    expect(ready.body.data).toHaveLength(3);
   });
 
   it('非法筛选值、limit 与游标返回 400', async () => {

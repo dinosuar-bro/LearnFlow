@@ -16,6 +16,7 @@
     "db:reset": "prisma migrate reset --force"
   },
   "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "1.1.0",
     "@learnflow/shared": "workspace:*",
     "@prisma/adapter-better-sqlite3": "7.10.1",
     "@prisma/client": "7.10.1",

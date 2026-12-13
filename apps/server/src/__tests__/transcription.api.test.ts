@@ -1,7 +1,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AsrProviderError,
   type AsrProvider,
@@ -43,10 +43,6 @@ function upload(title = '第 1 讲 转写测试') {
     .attach('audio', AUDIO_BYTES, { filename: 'lecture.mp3', contentType: 'audio/mpeg' });
 }
 
-function flush(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 beforeAll(async () => {
   context = await createApiTestContext({ asrProvider: provider });
 }, 120_000);
@@ -74,7 +70,7 @@ describe('上传后异步转写', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.failedStage).toBeNull();
     expect(detail.body.data.errorCode).toBeNull();
 
@@ -117,17 +113,26 @@ describe('上传后异步转写', () => {
     const response = await upload().expect(201);
     const id = response.body.data.id as string;
 
-    expect(context.transcriptionQueue.getStats().running).toBe(1);
-    await flush();
-    expect(calls).toBe(1);
+    try {
+      expect(context.transcriptionQueue.getStats().running).toBe(1);
+      await vi.waitFor(
+        () => {
+          expect(calls).toBe(1);
+        },
+        { timeout: 5_000, interval: 25 },
+      );
+    } finally {
+      // 断言失败也必须释放门闩，否则后续用例的 beforeEach 会卡在 waitForIdle，
+      // 被 Vitest 默认 10s hookTimeout 逐个判失败，掩盖真正的首个失败。
+      release();
+    }
 
-    release();
     await context.waitForIdle();
 
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
   });
 
   it('不可重试错误直接标记 failed，不写转写', async () => {
@@ -187,7 +192,7 @@ describe('上传后异步转写', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(await context.db.transcript.count()).toBe(1);
   });
 });
@@ -208,7 +213,7 @@ describe('自动重试', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(2);
     expect(calls).toBe(3);
     expect(await context.db.transcript.count()).toBe(1);
@@ -300,7 +305,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(0);
     expect(calls).toBe(2);
     expect(await context.db.transcript.count()).toBe(1);
@@ -326,7 +331,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
     expect(detail.body.data.retryCount).toBe(0);
     expect(calls).toBe(5);
   });
@@ -382,7 +387,7 @@ describe('POST /api/v1/recordings/:id/retry', () => {
     const detail = await request(context.app)
       .get(`/api/v1/recordings/${id}`)
       .expect(200);
-    expect(detail.body.data.status).toBe('transcribed');
+    expect(detail.body.data.status).toBe('ready');
   });
 
   it('非 failed 状态返回 409，录音不存在返回 404', async () => {

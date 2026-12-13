@@ -36,6 +36,20 @@ function readChoice<T extends string>(name: string, fallback: T, allowed: readon
   return raw as T;
 }
 
+function readBoolean(name: string, fallback: boolean): boolean {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (!raw) {
+    return fallback;
+  }
+  if (raw === 'true' || raw === '1') {
+    return true;
+  }
+  if (raw === 'false' || raw === '0') {
+    return false;
+  }
+  throw new Error(`环境变量 ${name} 必须是 true / false 之一`);
+}
+
 /**
  * Prisma 7 的 datasource URL 由 prisma.config.ts 提供，相对路径按该文件所在目录解析；
  * 服务端运行时的驱动适配器按进程工作目录解析。这里统一转成绝对路径，避免两种入口不一致。
@@ -72,6 +86,24 @@ export const env = {
   asrApiKey: readString('ASR_API_KEY', ''),
   asrModel: readString('ASR_MODEL', ''),
   asrTimeoutMs: readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000),
+
+  /** 音频预处理：none 保持原行为；local-ffmpeg 走转码 + 降噪 + 按静音切分。 */
+  audioProvider: readChoice('AUDIO_PROVIDER', 'none', ['none', 'local-ffmpeg'] as const),
+  /** 留空时使用 @ffmpeg-installer/ffmpeg 自带的二进制。 */
+  ffmpegPath: readString('FFMPEG_PATH', ''),
+  audioOutputFormat: readChoice('AUDIO_OUTPUT_FORMAT', 'wav', ['wav', 'mp3', 'webm'] as const),
+  audioSampleRate: readNumber('AUDIO_SAMPLE_RATE', 16_000, 8_000, 48_000),
+  audioChannels: readNumber('AUDIO_CHANNELS', 1, 1, 2),
+  audioDenoise: readBoolean('AUDIO_DENOISE', true),
+  /** 0 表示不切分；大于 0 时按静音对齐切成不超过该时长的片段。 */
+  audioSegmentSeconds: readNumber('AUDIO_SEGMENT_SECONDS', 300, 0, 3_600),
+  audioTimeoutMs: readNumber('AUDIO_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
+
+  llmProvider: readChoice('LLM_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
+  llmBaseUrl: readString('LLM_BASE_URL', 'https://api.deepseek.com'),
+  llmApiKey: readString('LLM_API_KEY', ''),
+  llmModel: readString('LLM_MODEL', 'deepseek-chat'),
+  llmTimeoutMs: readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
 } as const;
 
 export type Env = typeof env;

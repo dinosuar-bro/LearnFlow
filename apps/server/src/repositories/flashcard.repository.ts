@@ -41,6 +41,10 @@ export function createFlashcardRepository(db: DbClient) {
       });
     },
 
+    findById(id: string): Promise<Flashcard | null> {
+      return db.flashcard.findUnique({ where: { id } });
+    },
+
     recordReview(id: string, rating: ReviewRating): Promise<Flashcard> {
       return db.flashcard.update({
         where: { id },
@@ -50,6 +54,11 @@ export function createFlashcardRepository(db: DbClient) {
           lastReviewedAt: new Date(),
         },
       });
+    },
+
+    async deleteByRecordingId(recordingId: string): Promise<number> {
+      const result = await db.flashcard.deleteMany({ where: { recordingId } });
+      return result.count;
     },
 
     deleteById(id: string): Promise<Flashcard> {

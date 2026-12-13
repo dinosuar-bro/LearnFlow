@@ -5,6 +5,7 @@ import {
   DEFAULT_PAGE_SIZE,
   ERROR_CODES,
   ERROR_HTTP_STATUS,
+  EXTRACTION_LIMITS,
   FAILED_STAGES,
   MAX_AUDIO_BYTES,
   MAX_PAGE_SIZE,
@@ -55,6 +56,17 @@ describe('共享契约', () => {
     expect(TEXT_LIMITS.recordingTitle).toBe(200);
     expect(TEXT_LIMITS.segmentText).toBe(5000);
     expect(TEXT_LIMITS.flashcardFront).toBe(1000);
+  });
+
+  it('抽取切窗与单窗口上限有明确默认值', () => {
+    expect(EXTRACTION_LIMITS.windowMaxCharacters).toBeGreaterThan(0);
+    expect(EXTRACTION_LIMITS.windowMaxSegments).toBeGreaterThan(0);
+    expect(EXTRACTION_LIMITS.windowOverlapSegments).toBeLessThan(
+      EXTRACTION_LIMITS.windowMaxSegments,
+    );
+    expect(EXTRACTION_LIMITS.knowledgePointsPerWindow).toBeGreaterThan(0);
+    expect(EXTRACTION_LIMITS.todosPerWindow).toBeGreaterThan(0);
+    expect(EXTRACTION_LIMITS.flashcardsPerWindow).toBeGreaterThan(0);
   });
 
   it('能识别统一错误体，拒绝任意对象', () => {

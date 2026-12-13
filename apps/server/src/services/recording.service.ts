@@ -3,6 +3,7 @@ import path from 'node:path';
 import { v7 as uuidv7 } from 'uuid';
 import {
   DEFAULT_LANGUAGE,
+  FAILED_STAGES,
   TEXT_LIMITS,
   type FailedStage,
   type PaginationMeta,
@@ -198,11 +199,42 @@ export async function deleteRecording(
   logger.info('recording_deleted', { recordingId: id });
 }
 
+export interface RetryRecordingResult {
+  recording: RecordingDto;
+  /** 实际重试的阶段，路由据此决定投递转写还是结构化任务。 */
+  stage: FailedStage;
+}
+
+/** POST /recordings/:id/retry 的可选请求体：不传 stage 时按 failed_stage 自动选择。 */
+export function parseRetryStageRequest(body: unknown): FailedStage | undefined {
+  if (body === undefined || body === null) {
+    return undefined;
+  }
+  if (typeof body !== 'object' || Array.isArray(body)) {
+    throw new AppError('VALIDATION_ERROR', '请求体必须是 JSON 对象');
+  }
+
+  const raw = (body as Record<string, unknown>).stage;
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (typeof raw !== 'string' || !(FAILED_STAGES as readonly string[]).includes(raw)) {
+    throw new AppError('VALIDATION_ERROR', '重试阶段不合法', {
+      details: [{ field: 'stage', message: `允许值：${FAILED_STAGES.join(', ')}` }],
+    });
+  }
+  return raw as FailedStage;
+}
+
 /**
- * 手动重试转写：仅 failed 且失败阶段为 transcribing 的录音可重试。
- * 条件更新 failed → transcribing 抢占任务，保证并发点击只有一个请求成功入队。
+ * 按失败阶段手动重试：仅 failed 状态可重试，自动选择 transcribing / structuring。
+ * 条件更新 failed → 目标状态抢占任务，保证并发点击只有一个请求成功。
  */
-export async function retryTranscription(db: DbClient, id: string): Promise<RecordingDto> {
+export async function retryRecording(
+  db: DbClient,
+  id: string,
+  requestedStage?: FailedStage,
+): Promise<RetryRecordingResult> {
   const repository = createRecordingRepository(db);
   const recording = await repository.findById(id);
 
@@ -214,16 +246,20 @@ export async function retryTranscription(db: DbClient, id: string): Promise<Reco
   if (status !== 'failed') {
     throw new AppError(
       'CONFLICT',
-      isProcessingStatus(status) ? '转写任务正在处理中，请稍候' : '当前状态无需重试',
+      isProcessingStatus(status) ? '任务正在处理中，请稍候' : '当前状态无需重试',
     );
   }
 
-  if (recording.failedStage !== 'transcribing') {
-    throw new AppError('CONFLICT', '当前失败阶段暂不支持重试');
+  const failedStage = recording.failedStage as FailedStage | null;
+  if (!failedStage || !(FAILED_STAGES as readonly string[]).includes(failedStage)) {
+    throw new AppError('CONFLICT', '失败阶段缺失，无法重试');
+  }
+  if (requestedStage && requestedStage !== failedStage) {
+    throw new AppError('CONFLICT', `当前失败阶段为 ${failedStage}，不能按 ${requestedStage} 重试`);
   }
 
   const claimed = await repository.transitionStatus(id, ['failed'], {
-    status: 'transcribing',
+    status: failedStage,
     failedStage: null,
     errorCode: null,
     errorMessage: null,
@@ -238,6 +274,6 @@ export async function retryTranscription(db: DbClient, id: string): Promise<Reco
     throw new AppError('NOT_FOUND', '录音不存在或已被删除');
   }
 
-  logger.info('transcription_retry_requested', { recordingId: id });
-  return toRecordingDto(updated);
+  logger.info('recording_retry_requested', { recordingId: id, stage: failedStage });
+  return { recording: toRecordingDto(updated), stage: failedStage };
 }

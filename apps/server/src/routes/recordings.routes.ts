@@ -14,12 +14,20 @@ import {
   getRecording,
   getRecordingModel,
   listRecordings,
-  retryTranscription,
+  parseRetryStageRequest,
+  retryRecording,
 } from '../services/recording.service.js';
 import {
   cleanupTempFile,
   statAudioFile,
 } from '../services/storage.service.js';
+import {
+  listFlashcards,
+  listKnowledgePoints,
+  listTodos,
+  parseReviewStateQuery,
+  parseTodoStatusQuery,
+} from '../services/learning-content.service.js';
 import { getTranscript } from '../services/transcript.service.js';
 
 export interface RecordingsRouterOptions {
@@ -28,6 +36,8 @@ export interface RecordingsRouterOptions {
   maxUploadBytes: number;
   /** 建档成功后异步投递转写任务；HTTP 响应不等待转写完成。 */
   enqueueTranscription: (recordingId: string) => void;
+  /** 按失败阶段重试时投递结构化任务。 */
+  enqueueExtraction: (recordingId: string) => void;
 }
 
 /** 录音生命周期路由：只做参数解析与响应，业务逻辑在 recording.service。 */
@@ -125,11 +135,36 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
     res.status(200).json({ data: transcript });
   });
 
-  router.post('/:id/retry', async (req, res) => {
+  router.get('/:id/knowledge-points', async (req, res) => {
     const db = await options.getDb();
-    const recording = await retryTranscription(db, req.params.id);
-    options.enqueueTranscription(req.params.id);
-    res.status(202).json({ data: recording });
+    const items = await listKnowledgePoints(db, req.params.id);
+    res.status(200).json({ data: items });
+  });
+
+  router.get('/:id/todos', async (req, res) => {
+    const status = parseTodoStatusQuery(req.query as Record<string, unknown>);
+    const db = await options.getDb();
+    const items = await listTodos(db, req.params.id, status);
+    res.status(200).json({ data: items });
+  });
+
+  router.get('/:id/flashcards', async (req, res) => {
+    const reviewState = parseReviewStateQuery(req.query as Record<string, unknown>);
+    const db = await options.getDb();
+    const items = await listFlashcards(db, req.params.id, reviewState);
+    res.status(200).json({ data: items });
+  });
+
+  router.post('/:id/retry', async (req, res) => {
+    const stage = parseRetryStageRequest(req.body);
+    const db = await options.getDb();
+    const result = await retryRecording(db, req.params.id, stage);
+    if (result.stage === 'structuring') {
+      options.enqueueExtraction(req.params.id);
+    } else {
+      options.enqueueTranscription(req.params.id);
+    }
+    res.status(202).json({ data: result.recording });
   });
 
   router.get('/:id', async (req, res) => {

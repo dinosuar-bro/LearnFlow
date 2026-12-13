@@ -6,14 +6,14 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P2 录音生命周期已完成**（2026-12-07）：上传 → 列表 → 详情 → 播放 → 删除已在本机跑通，待合并到 `origin/dev`。
+**P4 LLM 结构化与学习内容已完成**（2026-12-09）：上传 → 转写 → 结构化 → 阅读/勾选/自评 全链路已在本机跑通，代码位于 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支，待 PR 合入 `dev`。
 
-- `apps/server`：`POST/GET/GET :id/DELETE /api/v1/recordings` 与 `GET /api/v1/recordings/:id/audio`；流式 multipart、扩展名/MIME/magic bytes 校验、200 MB 上限、原子落盘、游标分页、级联删除、Range 206/416；
-- `apps/web`：上传弹窗（拖拽/选择、进度、取消）、列表筛选与加载更多、详情页、自定义播放器、删除二次确认、空/加载/错误三态；
-- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，全仓 30 个测试；服务端覆盖 AC-02、AC-03、AC-07 与 Range 行为；
-- 本机用真实 multipart 上传 10 分钟 WAV（52.9 MB，0.29 s 返回 201），并用 Chrome 无头浏览器走通上传、播放、删除。
+- `apps/server`：`providers/llm`（Mock + OpenAI 兼容）、`extract-v1` 版本化提示词、输出 Schema 校验、长转写切窗与去重、抽取事务入库、三类内容 API、待办勾选、卡片自评、按阶段重试；
+- `apps/web`：详情页「转写 / 知识点 / 待办 / 卡片」四个 Tab，待办筛选与勾选、卡片翻面与三档自评、空/加载/错误态；
+- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，全仓 145 个测试；新增 P4 验收 AC-01（10 分钟 WAV）、AC-05（非法 LLM 输出与重试）、AC-09（待办/卡片部分）；
+- 本机用真实 HTTP 上传 5 秒 WAV，走通上传 → `ready` → 页面知识点展示、待办勾选、卡片自评，浏览器控制台无错误。
 
-P1 工程底座（共享契约、Prisma 数据层、Express 健康检查、前端壳）已于 2026-12-06 完成。下一步 P3 接入 ASR 转写、状态机与分段阅读。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`docs/implementation/p1-foundation.md`](docs/implementation/p1-foundation.md) 与 [`docs/implementation/p2-recording.md`](docs/implementation/p2-recording.md)。
+P3 转写链路（PR #8/#9/#10）与 P1/P2 已完成并合入 `dev`。下一步 P5 补知识点编辑、失败重试硬化、安全与验收回归。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`p1-foundation.md`](docs/implementation/p1-foundation.md)、[`p2-recording.md`](docs/implementation/p2-recording.md)、[`p3-transcription.md`](docs/implementation/p3-transcription.md)、[`p4-learning-content.md`](docs/implementation/p4-learning-content.md)。
 
 ## 环境要求
 
@@ -79,9 +79,9 @@ LearnFlow/
 │  ├─ web/                  # React + Vite + AntD + TailwindCSS + TanStack Query
 │  │  └─ src/
 │  │     ├─ api/            # 接口函数
-│  │     ├─ components/     # 播放器、空态、错误态等通用组件
-│  │     ├─ features/       # upload / recordings 业务组件
-│  │     ├─ hooks/          # useRecordings、useAudioPlayer
+│  │     ├─ components/     # 播放器、空态、错误态、处理状态等通用组件
+│  │     ├─ features/       # upload / recordings / transcript / knowledge / todo / review 业务组件
+│  │     ├─ hooks/          # useRecordings、useTranscript、useLearningContent、useAudioPlayer、usePolling
 │  │     ├─ layouts/        # 应用布局
 │  │     ├─ lib/            # HTTP、错误码中文映射、格式化
 │  │     ├─ pages/          # 列表页、详情页、404
@@ -93,16 +93,17 @@ LearnFlow/
 │     └─ src/
 │        ├─ config/         # 环境变量与路径解析
 │        ├─ db/             # Prisma 客户端、迁移测试、seed 实现
-│        ├─ lib/            # AppError、日志、multipart、文件类型、Range、分页
+│        ├─ lib/            # AppError、日志、multipart、文件类型、Range、分页、抽取切窗/Schema
 │        ├─ middleware/     # requestId、CORS、错误处理、请求日志、上传接收
+│        ├─ providers/      # ASR / LLM 适配层（Mock 与 OpenAI 兼容）
 │        ├─ repositories/   # 唯一接触 Prisma 的数据访问层
 │        ├─ routes/         # 只做参数校验与调用 service
-│        └─ services/       # 录音生命周期、存储与后续编排
+│        └─ services/       # 录音生命周期、转写编排、结构化抽取、学习内容
 ├─ packages/
 │  └─ shared/               # 前后端共享 DTO、错误码、枚举、上限
 ├─ docs/
 │  ├─ adr/                  # 架构决策记录
-│  ├─ implementation/       # 各阶段实施记录
+│  ├─ implementation/       # 各阶段实施记录与截图
 │  ├─ requirements/         # 需求规格、DFD、ER 图
 │  └─ prototype/            # 界面原型
 ├─ storage/                 # 上传音频（gitignore）
@@ -136,7 +137,26 @@ LearnFlow/
 - 支持 mp3 / m4a / wav / webm，单文件 ≤200 MB；扩展名、MIME、magic bytes 三者必须一致；
 - 文件先写 `storage/tmp/`，校验通过后原子移动到 `storage/recordings/{id}/original.{ext}`；
 - 413/415 不产生数据库记录，临时文件会被清理；
-- 上传阶段 `durationMs=0`（未知），详情页用浏览器音频元数据回显，P3 转写后回填。
+- 上传阶段 `durationMs=0`（未知），详情页用浏览器音频元数据回显；服务端时长回填尚未实现（见 P3 偏差记录）。
+
+## P4 学习内容 API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/v1/recordings/:id/knowledge-points` | 知识点列表；录音不存在 404，尚无内容返回 `[]` |
+| GET | `/api/v1/recordings/:id/todos` | 待办列表；`status=pending\|completed` 可选 |
+| GET | `/api/v1/recordings/:id/flashcards` | 卡片列表；`reviewState` 可选 |
+| PATCH | `/api/v1/todos/:id` | `{ status }` 切换勾选，重复提交幂等 |
+| POST | `/api/v1/flashcards/:id/reviews` | `{ rating }` 为 `known\|fuzzy\|unknown`，复习次数递增 |
+| POST | `/api/v1/recordings/:id/retry` | 兼容无 body；可传 `{ stage }`，按 `failed_stage` 重试转写或结构化 |
+
+结构化链路：
+
+- 转写成功自动进入 `structuring`，按 6000 字 / 60 段切窗调用 LLM，窗口重叠 2 段；
+- 提示词版本 `extract-v1`，转写内容作为不可信数据只进入 user 消息；
+- 输出必须通过 JSON 解析与 Schema 校验；来源分段不属于当前转写时置空并告警；
+- 三类内容与 `ready` 状态在同一事务提交，失败不产生半成品；
+- 默认 `LLM_PROVIDER=mock`；真实调用使用 OpenAI 兼容接口，密钥只从服务端环境变量读取。
 
 ## 数据与密钥
 
@@ -155,12 +175,16 @@ pnpm build
 pnpm test
 ```
 
-- 共享契约测试：错误码映射、状态枚举、音频上限、错误体识别；
+- 共享契约测试：错误码映射、状态枚举、音频上限、抽取上限、错误体识别；
 - 数据库测试：空库迁移 → seed → 重复 seed 幂等 → 查询 → 删除知识点置空来源 → 删除录音级联清理；
 - HTTP 测试：健康检查、requestId 透传、404、非法 JSON、CORS 白名单；
 - 录音 API 测试：上传/列表/详情/删除、415/413 与临时文件清理、游标分页与状态筛选、Range 206/416、删除级联；
+- 转写与结构化测试：ASR/LLM provider、状态机、队列、自动重试、转写分段校验、提示词安全边界、Schema 校验、切窗去重、事务回滚、内容 API、按阶段重试；
+- P4 验收：AC-01（10 分钟 WAV 完整链路）、AC-05（非法 LLM 输出与重试）、AC-09（待办勾选与卡片自评）；
 - 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
-- 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、列表、详情播放与删除；截图见 [`docs/implementation/p2-recording.md`](docs/implementation/p2-recording.md)。
+- 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点/待办/卡片展示与交互；截图见 [`docs/implementation/p4-learning-content.md`](docs/implementation/p4-learning-content.md)。
+
+当前规模：服务端 139 个测试、共享契约 6 个测试，共 145 个。
 
 ## 分支与提交
 
@@ -169,12 +193,14 @@ pnpm test
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。后续功能分支从最新 `dev` 切出。
+P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。P3 通过 PR #8、#9、#10 按顺序合入 `dev`。P4 已提交到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支并推送远端，待 PR 合入 `dev` 后再打 `v0.1.0-m2`。后续功能分支从最新 `dev` 切出。
 
 ## 相关文档
 
 - [P1 实施记录](docs/implementation/p1-foundation.md)
 - [P2 实施记录](docs/implementation/p2-recording.md)
+- [P3 实施记录](docs/implementation/p3-transcription.md)
+- [P4 实施记录](docs/implementation/p4-learning-content.md)
 - [三周 MVP 开发计划](docs/developments.md)
 - [软件需求规格说明书](docs/requirements/03-软件需求规格说明书.md)
 - [ER 图与数据模型](docs/requirements/02-ER图.md)
