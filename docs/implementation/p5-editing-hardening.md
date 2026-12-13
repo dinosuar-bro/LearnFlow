@@ -3,7 +3,7 @@
 - 文档编号：LF-IMPL-P5-001
 - 实施日期：2026-12-13
 - 对应计划：`docs/developments.md` 4.6 P5（原排期 D12～D14，12/22～12/24）
-- 状态：进行中。第一批（小任务 1～2）与第二批（小任务 3～4）已完成并验证；其余任务待后续批次
+- 状态：P5 六个小任务全部完成并验证。对照计划书退出标准：AC-01～AC-09、AC-12 均在服务端集成测试与本机页面实测通过；两个分支待 PR 合入 `dev`
 
 ## 1. 任务拆分与小任务映射
 
@@ -15,8 +15,8 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | 2 | 知识点编辑（前端编辑弹窗 + 列表入口 + 页面实测） | `feature/content-editing` | 已完成 |
 | 3 | 失败重试 UI + 错误码中文提示 | `feature/error-retry-hardening` | 已完成 |
 | 4 | 进程重启恢复 + 日志字段补齐 + 健康检查 | `feature/error-retry-hardening` | 已完成 |
-| 5 | 安全硬化（路径穿越、XSS、密钥扫描、错误响应脱敏） | `feature/error-retry-hardening` | 待执行 |
-| 6 | 兼容性与键盘可达性核查 + AC-02～AC-09/AC-12 回归 | `feature/error-retry-hardening` | 待执行 |
+| 5 | 安全硬化（路径穿越、XSS、密钥扫描、错误响应脱敏） | `feature/error-retry-hardening` | 已完成 |
+| 6 | 兼容性与键盘可达性核查 + AC-02～AC-09/AC-12 回归 | `feature/error-retry-hardening` | 已完成 |
 | stretch | 转写搜索、待办/卡片增删改、上传取消、409 并发 | 视主链路情况 | 待定 |
 
 ## 2. 本批结论（小任务 1～2）
@@ -41,7 +41,7 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 - 进程重启恢复：`recoverInterruptedRecordings` 改为「读取 + 条件更新」，避免覆盖并发推进的状态，并可选重新排队（默认不排队）；
 - 日志：新增白名单过滤与敏感信息脱敏（Bearer、API Key、`sk-` 前缀、URL 参数、本地绝对路径），失败日志补齐 `stage`；
 - 健康检查新增数据库探测（`db=ok|error`）与 `uptimeSeconds`，探测失败返回 503 且不暴露连接信息；
-- `pnpm typecheck`、`pnpm lint`、`pnpm test` 全绿（server 185 个）；本机重启恢复与 Edge 无头 CDP 实测通过。
+- `pnpm typecheck`、`pnpm lint`、`pnpm test` 全绿（server 209 个）；本机重启恢复、失败 UI 与兼容性/键盘可达性 CDP 实测通过。
 
 ## 2.2 本批结论（小任务 1～2）
 
@@ -120,7 +120,7 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | --- | --- |
 | `pnpm typecheck` | 通过（shared / server / web） |
 | `pnpm lint` | 通过 |
-| `pnpm test` | 通过；server 185 个（知识点编辑 4 + 日志 6 + 恢复 2 + 健康 2）、shared 6 个 |
+| `pnpm test` | 通过；server 209 个（知识点编辑 4 + 日志 9 + 恢复 2 + 健康 2 + 安全 9 + P5 验收 12，其余为既有）、shared 6 个 |
 
 ### 5.2 本机 HTTP 实测（Mock ASR/LLM）
 
@@ -188,28 +188,73 @@ POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
 
 ![P5 整理失败横幅](screens/p5-failed-structuring.png)
 
+## 2.3 本批结论（小任务 5～6）
+
+**安全硬化（AC-12）**
+
+| 检查项 | 结论 |
+| --- | --- |
+| 路径穿越 | `resolveStoragePath` 已把 `filePath` 限制在 `UPLOAD_DIR` 内；新增 3 种穿越载荷（相对 / 绝对 / 反斜杠）与 id 内穿越片段的回归测试，均返回 404 且不泄漏路径 |
+| XSS | 前端无 `dangerouslySetInnerHTML` / `innerHTML` / `eval`；服务端对文本不做 HTML 转义（React 默认转义），但所有接口返回 `application/json` + `nosniff`，脚本载荷无法被当作 HTML 执行 |
+| 密钥扫描 | `git ls-files` 确认 `.env`、`storage/`、`data/` 均未入库；全仓扫描只命中测试用的假密钥；`.env.example` 不含真实值 |
+| 错误响应脱敏 | 全局错误中间件只返回统一错误码与中文消息；新增测试确认响应不含异常栈、`D:\` 路径、`node_modules` 片段 |
+| 安全响应头 | 新增 `security-headers.ts`：`nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Cross-Origin-Resource-Policy: same-site`（未引入 helmet 依赖） |
+| 依赖审计 | `pnpm audit` 在 npmmirror 源不可用（`ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS`），**未完成**，见风险清单 |
+
+**兼容性与键盘可达性**
+
+| 检查项 | 结果 |
+| --- | --- |
+| 1280×720 列表页 | `scrollWidth 1265 < 1280`，无横向滚动 |
+| 1280×720 详情页 | `scrollWidth 1265 < 1280`，无横向滚动，四个 Tab 齐全 |
+| 1024×720 详情页 | `scrollWidth 1009 < 1024`，无横向滚动（额外回归） |
+| 上传 / 播放 / 勾选 / 翻面 / 编辑 | 均为原生 `button` / `input[type=checkbox]`，可 Tab 聚焦；播放器带 `aria-label` |
+| 知识点编辑 | Tab 可聚焦「编辑」按钮（`aria-label=编辑知识点：…`），Enter 打开弹窗后焦点进入弹窗 |
+| 弹窗关闭 | Esc 可关闭 |
+| 待办勾选 | Checkbox 可聚焦，点击切换状态成功 |
+| 卡片翻面 | 「翻开卡片」按钮可聚焦（3 张卡片均可） |
+
+> 浏览器版本说明：本机以 Edge（Chromium 内核）无头模式实测。Chrome 与 Edge 同内核，未在本机单独跑 Chrome，属于**未独立验证**项。
+
+**AC 回归**
+
+新增 `acceptance.p5.test.ts` 12 个用例覆盖 AC-02、AC-03、AC-04、AC-05、AC-06、AC-07、AC-08、AC-09、AC-12；AC-01 沿用 `acceptance.p4.test.ts`。
+
 ## 6. 提交记录
 
 | 顺序 | 分支 | 内容 | 状态 |
 | --- | --- | --- | --- |
 | 1 | `feature/content-editing` | 知识点 PATCH、编辑弹窗、测试、本文档与截图 | 已提交 `6fd2c0f` |
-| 2 | `feature/error-retry-hardening` | 失败重试 UI、恢复、日志、健康检查、测试 | 待提交 |
+| 2 | `feature/error-retry-hardening` | 失败重试 UI、恢复、日志、健康检查、测试 | 已提交 `e70d9c1` |
+| 3 | `feature/error-retry-hardening` | 安全硬化、日志规则修正、兼容性与 AC 回归 | 本轮提交 |
 
-> 一次性冒烟脚本（HTTP PATCH、失败数据构造、CDP 驱动）用后已删除，未沉淀到 `scripts/`；演示数据已清理。
+> 一次性冒烟脚本（HTTP PATCH、失败数据构造、CDP 驱动、日志校验）用后已删除，未沉淀到 `scripts/`；演示数据已清理。
 
 ## 7. 已知限制与风险
 
-1. **排序不可编辑**：知识点顺序仍由抽取时的 `sortOrder` 决定；手动调整需扩展接口。
-2. **无并发冲突检测**：两个标签页同时编辑同一条知识点时后写覆盖先写。计划书把 409 并发列为 stretch，本批未实现。
-3. **编辑不触发重新整理**：手动编辑后再次「重试整理」会以 LLM 结果整体覆盖，当前没有保护提示。
-4. **前端无自动化测试**：编辑弹窗与失败横幅以 CDP 实测为准，未引入组件测试框架。
-5. **堆叠分支**：`feature/content-editing` 基于尚未合并的 `feature/learning-content-ui`；`feature/error-retry-hardening` 又基于 `content-editing`，合并顺序不能颠倒。
-6. **恢复仅支持单实例**：仍按「启动时一次性扫描」判定中断；多实例部署需改为心跳/超时机制。
-7. **恢复不自动重跑**：这是有意为之，用户需要手动点重试；若希望自动恢复，可在启动时传入 `enqueue`。
-8. **日志白名单需维护**：新增日志字段若不在白名单内会被静默丢弃，需要在 `logger.ts` 第 26 行的 `ALLOWED_FIELDS` 中登记。
+### 7.1 本轮已解决
 
-## 8. 下一批（小任务 5～6）
+| 原风险 | 处理方式 |
+| --- | --- |
+| 日志白名单需人工维护，漏登记会静默丢字段 | 改为「敏感字段黑名单 + 长文本脱敏」：新增元数据默认放行，`filePath`/`transcriptText`/`cardFront` 等仍被拦截；实测发现 `path`、`fileSizeBytes` 被误拦后已修正并加回归测试 |
+| 错误消息可能夹带密钥/路径 | `toLogError` 统一脱敏；对外错误响应不含异常详情 |
+| 缺少安全响应头 | 新增 `security-headers.ts`，成功与失败响应均覆盖 |
+| 兼容性/键盘可达性未验证 | 本机 1280×720、1024×720 实测无横向滚动；编辑/勾选/翻面/弹窗 Esc 均可用键盘完成 |
 
-- 安全硬化：路径穿越、XSS、密钥扫描、错误响应脱敏核查与修复；
-- 兼容性与键盘可达性核查（Chrome/Edge 最近两个大版本、1280×720 无横向滚动、上传/播放/勾选/翻面可键盘完成）；
-- AC-02～AC-09、AC-12 回归。
+### 7.2 仍然存在（需要后续或你决策）
+
+1. **排序不可编辑**：知识点顺序仍由抽取时的 `sortOrder` 决定。
+2. **无并发冲突检测**：两个标签页同时编辑同一条知识点时后写覆盖先写（计划书列为 stretch）。
+3. **编辑会被重新整理覆盖**：点「重试整理」会用 LLM 结果整体覆盖手改内容，当前无保护提示。
+4. **前端无自动化测试**：编辑弹窗、失败横幅、键盘可达性以 CDP 实测为准。
+5. **堆叠分支**：`learning-content-ui` → `content-editing` → `error-retry-hardening`，合并顺序不能颠倒。
+6. **恢复仅支持单实例**：按启动时一次性扫描判定中断。
+7. **恢复不自动重跑**：有意设计，需要时传 `enqueue`。
+8. **依赖漏洞审计未完成**：本机 registry（npmmirror）不提供 audit 接口；需换官方源或有网环境执行 `pnpm audit --prod`。
+9. **Chrome 未单独验证**：仅以 Edge 无头实测，Chrome 与 Edge 同内核但未独立跑过。
+
+## 8. P5 后续
+
+- 两个分支按 `content-editing` → `error-retry-hardening` 顺序 PR 合入 `dev`，再在 `dev` 打 `v0.1.0-m2`；
+- 进入 P6：验收套件、演示数据（seed）、发布分支与 `v0.1.0` 发布；
+- stretch 项（转写搜索、待办/卡片增删改、上传取消、409 并发）视主链路情况再定。

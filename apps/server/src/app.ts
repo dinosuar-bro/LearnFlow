@@ -8,6 +8,7 @@ import { cors } from './middleware/cors.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { requestId } from './middleware/request-id.js';
 import { requestLogger } from './middleware/request-logger.js';
+import { securityHeaders } from './middleware/security-headers.js';
 import { createAsrProviderFromEnv, type AsrProvider } from './providers/asr/index.js';
 import { createAudioProcessorFromEnv, type AudioProcessor } from './providers/audio/index.js';
 import { createLlmProviderFromEnv, type LlmProvider } from './providers/llm/index.js';
@@ -108,6 +109,7 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
     },
   });
 
+  app.use(securityHeaders);
   app.use(requestId);
   app.use(cors);
   app.use(requestLogger);
