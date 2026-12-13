@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { DbClient } from '../db/client.js';
 import { createFlashcardsRouter } from './flashcards.routes.js';
 import { createHealthRouter } from './health.routes.js';
+import { createKnowledgePointsRouter } from './knowledge-points.routes.js';
 import { createRecordingsRouter } from './recordings.routes.js';
 import { createTodosRouter } from './todos.routes.js';
 
@@ -20,6 +21,7 @@ export function createApiRouter(options: ApiRouterOptions): Router {
   router.use('/health', createHealthRouter());
   router.use('/recordings', createRecordingsRouter(options));
   router.use('/todos', createTodosRouter({ getDb: options.getDb }));
+  router.use('/knowledge-points', createKnowledgePointsRouter({ getDb: options.getDb }));
   router.use('/flashcards', createFlashcardsRouter({ getDb: options.getDb }));
 
   return router;

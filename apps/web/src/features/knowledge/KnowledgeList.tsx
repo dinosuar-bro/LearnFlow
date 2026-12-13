@@ -1,10 +1,12 @@
-import { Skeleton } from 'antd';
-import type { RecordingDto } from '@learnflow/shared';
+import { useState } from 'react';
+import { Button, Skeleton } from 'antd';
+import type { KnowledgePointDto, RecordingDto } from '@learnflow/shared';
 import EmptyState from '../../components/EmptyState';
 import ErrorState from '../../components/ErrorState';
 import { useKnowledgePoints } from '../../hooks/useLearningContent';
 import { getErrorMessage } from '../../lib/error-messages';
 import LearningContentPending from '../learning/LearningContentPending';
+import KnowledgeEditModal from './KnowledgeEditModal';
 
 export default function KnowledgeList({
   recording,
@@ -17,6 +19,7 @@ export default function KnowledgeList({
 }) {
   const ready = recording.status === 'ready';
   const query = useKnowledgePoints(recording.id, ready);
+  const [editing, setEditing] = useState<KnowledgePointDto | null>(null);
 
   if (!ready) {
     return <LearningContentPending recording={recording} onRetry={onRetry} retrying={retrying} />;
@@ -57,6 +60,15 @@ export default function KnowledgeList({
             <div className="flex flex-wrap items-baseline gap-2">
               <span className="font-mono text-xs text-slate-400">{index + 1}</span>
               <h3 className="text-base font-semibold text-slate-800">{item.title}</h3>
+              <Button
+                type="link"
+                size="small"
+                className="ml-auto"
+                aria-label={`编辑知识点：${item.title}`}
+                onClick={() => setEditing(item)}
+              >
+                编辑
+              </Button>
             </div>
             <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-600">
               {item.content}
@@ -64,6 +76,12 @@ export default function KnowledgeList({
           </li>
         ))}
       </ol>
+      <KnowledgeEditModal
+        recordingId={recording.id}
+        knowledgePoint={editing}
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+      />
     </section>
   );
 }

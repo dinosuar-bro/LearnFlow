@@ -231,6 +231,97 @@ describe('PATCH /api/v1/todos/:id', () => {
   });
 });
 
+describe('PATCH /api/v1/knowledge-points/:id', () => {
+  async function firstKnowledgePointId(recordingId: string): Promise<string> {
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+    }>;
+    const id = items[0]?.id;
+    if (!id) {
+      throw new Error('缺少知识点夹具');
+    }
+    return id;
+  }
+
+  it('编辑标题与内容后列表与详情保持新值，标题首尾空白被裁剪', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: '  新标题  ', content: '新内容第一行\n第二行' })
+      .expect(200);
+
+    expect(updated.body.data.id).toBe(id);
+    expect(updated.body.data.title).toBe('新标题');
+    expect(updated.body.data.content).toBe('新内容第一行\n第二行');
+
+    const list = (await getList(
+      `/api/v1/recordings/${recordingId}/knowledge-points`,
+    )) as Array<{ id: string; title: string; content: string }>;
+    const persisted = list.find((item) => item.id === id);
+    expect(persisted?.title).toBe('新标题');
+    expect(persisted?.content).toBe('新内容第一行\n第二行');
+  });
+
+  it('只提交一个字段时另一字段保持不变', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+    const before = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      content: string;
+    }>;
+    const originalContent = before.find((item) => item.id === id)?.content;
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: '仅改标题' })
+      .expect(200);
+
+    expect(updated.body.data.title).toBe('仅改标题');
+    expect(updated.body.data.content).toBe(originalContent);
+  });
+
+  it('空值、纯空白、超长、空请求体与未知字段返回 400', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+    const patch = (body: unknown) =>
+      request(context.app).patch(`/api/v1/knowledge-points/${id}`).send(body as object);
+
+    await patch({}).expect(400);
+    await patch({ title: '' }).expect(400);
+    await patch({ title: '   ' }).expect(400);
+    await patch({ content: '' }).expect(400);
+    await patch({ title: null }).expect(400);
+    await patch({ title: 'x'.repeat(201) }).expect(400);
+    await patch({ content: 'x'.repeat(5001) }).expect(400);
+    await patch({ sortOrder: 3 }).expect(400);
+
+    const unchanged = (await getList(
+      `/api/v1/recordings/${recordingId}/knowledge-points`,
+    )) as Array<{ id: string; title: string }>;
+    expect(unchanged.find((item) => item.id === id)?.title).toBe(
+      MOCK_LLM_EXTRACTION.knowledgePoints[0]?.title,
+    );
+  });
+
+  it('边界长度可保存，知识点不存在返回 404', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: 'x'.repeat(200), content: 'y'.repeat(5000) })
+      .expect(200);
+
+    const missing = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${MISSING_ID}`)
+      .send({ title: '不存在' })
+      .expect(404);
+    expect(missing.body.error.code).toBe('NOT_FOUND');
+  });
+});
+
 describe('POST /api/v1/flashcards/:id/reviews', () => {
   it('自评递增 reviewCount 并更新状态与最近复习时间', async () => {
     const recordingId = await createReadyRecording();

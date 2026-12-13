@@ -42,6 +42,10 @@ export function createKnowledgePointRepository(db: DbClient) {
       });
     },
 
+    findById(id: string): Promise<KnowledgePoint | null> {
+      return db.knowledgePoint.findUnique({ where: { id } });
+    },
+
     update(id: string, data: UpdateKnowledgePointData): Promise<KnowledgePoint> {
       return db.knowledgePoint.update({ where: { id }, data });
     },
