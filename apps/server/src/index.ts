@@ -6,8 +6,19 @@ import { recoverInterruptedRecordings } from './services/recovery.service.js';
 
 const app = createApp();
 
+/**
+ * 启动前恢复：把上次进程遗留的 transcribing/structuring 标记为 INTERRUPTED。
+ * 不自动重跑，交给用户在失败横幅上按阶段重试，避免重启瞬间批量调用外部服务。
+ */
 try {
-  await recoverInterruptedRecordings(prisma);
+  const recovery = await recoverInterruptedRecordings(prisma);
+  if (recovery.total > 0) {
+    logger.info('recovery_completed', {
+      transcribing: recovery.transcribing,
+      structuring: recovery.structuring,
+      total: recovery.total,
+    });
+  }
 } catch (error) {
   logger.error('recovery_failed', { error: toLogError(error) });
   process.exit(1);

@@ -1,7 +1,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AsrProvider, AsrTranscription } from '../../providers/asr/index.js';
 import type { ApiTestContext } from '../../__tests__/support/api-test-context.js';
 import { createApiTestContext } from '../../__tests__/support/api-test-context.js';
@@ -68,7 +68,7 @@ describe('recoverInterruptedRecordings', () => {
     await createRecording('recover-ready', 'ready');
 
     const result = await recoverInterruptedRecordings(context.db);
-    expect(result).toEqual({ transcribing: 1, structuring: 1, total: 2 });
+    expect(result).toEqual({ transcribing: 1, structuring: 1, queued: 0, total: 2 });
 
     const transcribing = await context.db.recording.findUniqueOrThrow({
       where: { id: 'recover-transcribing' },
@@ -107,7 +107,56 @@ describe('recoverInterruptedRecordings', () => {
     await recoverInterruptedRecordings(context.db);
 
     const second = await recoverInterruptedRecordings(context.db);
-    expect(second).toEqual({ transcribing: 0, structuring: 0, total: 0 });
+    expect(second).toEqual({ transcribing: 0, structuring: 0, queued: 0, total: 0 });
+  });
+
+  it('传入 enqueue 时按阶段重新排队，默认不排队', async () => {
+    await createRecording('recover-enqueue-transcribing', 'transcribing');
+    await createRecording('recover-enqueue-structuring', 'structuring');
+
+    const enqueued: Array<[string, string]> = [];
+    const withEnqueue = await recoverInterruptedRecordings(context.db, {
+      enqueue: (recordingId, stage) => {
+        enqueued.push([recordingId, stage]);
+      },
+    });
+
+    expect(withEnqueue).toEqual({ transcribing: 1, structuring: 1, queued: 2, total: 2 });
+    expect(enqueued).toEqual(
+      expect.arrayContaining([
+        ['recover-enqueue-transcribing', 'transcribing'],
+        ['recover-enqueue-structuring', 'structuring'],
+      ]),
+    );
+
+    await createRecording('recover-no-enqueue', 'transcribing');
+    const withoutEnqueue = await recoverInterruptedRecordings(context.db);
+    expect(withoutEnqueue.queued).toBe(0);
+  });
+
+  it('并发推进过的录音不会被恢复逻辑覆盖', async () => {
+    await createRecording('recover-race', 'transcribing');
+
+    // 模拟读取到「处理中」之后、条件更新之前，另一个流程把它推进为 transcribed。
+    const spy = vi
+      .spyOn(context.db.recording, 'updateMany')
+      .mockImplementationOnce((async () => {
+        await context.db.recording.update({
+          where: { id: 'recover-race' },
+          data: { status: 'transcribed' },
+        });
+        return { count: 0 };
+      }) as never);
+
+    const result = await recoverInterruptedRecordings(context.db);
+    spy.mockRestore();
+    expect(result.total).toBe(0);
+
+    const recording = await context.db.recording.findUniqueOrThrow({
+      where: { id: 'recover-race' },
+    });
+    expect(recording.status).toBe('transcribed');
+    expect(recording.errorCode).toBeNull();
   });
 
   it('恢复后的转写任务可通过 POST retry 重新执行', async () => {

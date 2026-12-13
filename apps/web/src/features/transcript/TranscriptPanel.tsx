@@ -35,6 +35,7 @@ export default function TranscriptPanel({
   return (
     <div className="space-y-4">
       <ProcessingStatus
+        recording={recording}
         status={recording.status}
         failedStage={recording.failedStage}
         errorMessage={recording.errorMessage}
