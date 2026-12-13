@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { App, Button, Card, Descriptions, Space, Spin, Tabs, Typography } from 'antd';
-import type { RecordingStatus } from '@learnflow/shared';
+import type { FailedStage, RecordingStatus } from '@learnflow/shared';
 import AudioPlayer from '../components/AudioPlayer';
 import ErrorState from '../components/ErrorState';
 import FailedBanner from '../components/FailedBanner';
@@ -43,7 +43,7 @@ const PROCESSING_STATUSES: readonly RecordingStatus[] = [
 export default function RecordingDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const query = useRecording(id);
   const deleteMutation = useDeleteRecording();
   const retryMutation = useRetryTranscription(id);
@@ -94,16 +94,42 @@ export default function RecordingDetailPage() {
     }
   };
 
+  const doRetry = async (stage: FailedStage, force: boolean) => {
+    try {
+      await retryMutation.mutateAsync({ stage, force });
+      void message.success(stage === 'structuring' ? '已重新提交整理任务' : '已重新提交转写任务');
+    } catch (error) {
+      void message.error(getErrorMessage(error));
+      void query.refetch();
+    }
+  };
+
   const handleRetry = async () => {
     if (!id) {
       return;
     }
     // 按 failed_stage 重试：转写失败只重跑 ASR，结构化失败只重跑整理，避免整条链路重跑。
     const stage = normalizeFailedStage(query.data?.failedStage ?? null);
+    if (!stage) {
+      return;
+    }
+
     try {
-      await retryMutation.mutateAsync(stage ?? undefined);
+      await retryMutation.mutateAsync({ stage });
       void message.success(stage === 'structuring' ? '已重新提交整理任务' : '已重新提交转写任务');
     } catch (error) {
+      // 知识点被手动编辑过时，服务端拒绝直接覆盖，这里二次确认后再带 force 重试。
+      if (error instanceof ApiError && error.code === 'CONFLICT' && stage === 'structuring') {
+        modal.confirm({
+          title: '重新整理会覆盖手动修改',
+          content: error.message,
+          okText: '仍然覆盖',
+          cancelText: '取消',
+          okButtonProps: { danger: true },
+          onOk: () => doRetry(stage, true),
+        });
+        return;
+      }
       void message.error(getErrorMessage(error));
       void query.refetch();
     }

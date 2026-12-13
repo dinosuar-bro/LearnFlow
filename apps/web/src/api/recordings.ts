@@ -54,12 +54,19 @@ export function deleteRecording(id: string): Promise<void> {
 
 /**
  * 重新投递转写/结构化任务；服务端把 failed 抢占为对应阶段后返回 202。
- * 传入 stage 时按指定阶段重试，不传由服务端按 failed_stage 决定。
+ * 传入 stage 时按指定阶段重试，不传由服务端按 failed_stage 决定；
+ * 知识点被手动编辑过时结构化为重试会 409，需要 force=true 确认覆盖。
  */
-export function retryTranscription(id: string, stage?: FailedStage): Promise<RecordingDto> {
+export function retryTranscription(
+  id: string,
+  stage?: FailedStage,
+  force = false,
+): Promise<RecordingDto> {
   return apiRequest<RecordingDto>(`/recordings/${encodeURIComponent(id)}/retry`, {
     method: 'POST',
-    ...(stage ? { body: JSON.stringify({ stage }) } : {}),
+    ...(stage || force
+      ? { body: JSON.stringify({ ...(stage ? { stage } : {}), ...(force ? { force } : {}) }) }
+      : {}),
   });
 }
 

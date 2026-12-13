@@ -32,4 +32,6 @@ export interface RecordingListQuery extends PaginationQuery {
 /** POST /recordings/:id/retry 的可选请求体；不传时服务端按 failed_stage 自动选择。 */
 export interface RetryRecordingRequest {
   stage?: FailedStage;
+  /** 知识点被手动编辑过时，重新整理需要显式确认覆盖。 */
+  force?: boolean;
 }

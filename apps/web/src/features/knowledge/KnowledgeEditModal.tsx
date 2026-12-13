@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { App, Form, Input, Modal } from 'antd';
 import { TEXT_LIMITS, type KnowledgePointDto } from '@learnflow/shared';
 import { useUpdateKnowledgePoint } from '../../hooks/useLearningContent';
+import { ApiError } from '../../lib/http';
 import { getErrorMessage } from '../../lib/error-messages';
 
 interface KnowledgeEditValues {
@@ -42,7 +43,7 @@ export default function KnowledgeEditModal({
       return;
     }
     const values = await form.validateFields();
-    const payload: { title?: string; content?: string } = {};
+    const payload: { title?: string; content?: string; expectedUpdatedAt?: string } = {};
     const nextTitle = values.title.trim();
     if (nextTitle !== knowledgePoint.title) {
       payload.title = nextTitle;
@@ -54,12 +55,19 @@ export default function KnowledgeEditModal({
       onClose();
       return;
     }
+    // 乐观锁：带上打开弹窗时读到的版本，服务端发现已被其他页面改过时返回 409。
+    payload.expectedUpdatedAt = knowledgePoint.updatedAt;
 
     try {
       await mutation.mutateAsync({ id: knowledgePoint.id, payload });
       void message.success('知识点已保存');
       onClose();
     } catch (error) {
+      if (error instanceof ApiError && error.code === 'CONFLICT') {
+        void message.warning('这条知识点已被其他页面修改，已为你刷新到最新内容，请确认后重新保存');
+        onClose();
+        return;
+      }
       void message.error(getErrorMessage(error));
     }
   };

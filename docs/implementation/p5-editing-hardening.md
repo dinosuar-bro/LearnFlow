@@ -281,17 +281,40 @@ POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
 | 兼容性/键盘可达性未验证 | 本机 1280×720、1024×720 实测无横向滚动；编辑/勾选/翻面/弹窗 Esc 均可用键盘完成 |
 | 依赖漏洞未审计 | 换官方源执行 `pnpm audit --prod`，发现 2 个 high（ini 原型污染、effect ReDoS），已用 overrides 修复并完成回归（见 3.3） |
 
-### 7.2 仍然存在（需要后续或你决策）
+### 7.2 本轮补充解决（P5 收尾）
 
-1. **排序不可编辑**：知识点顺序仍由抽取时的 `sortOrder` 决定。
-2. **无并发冲突检测**：两个标签页同时编辑同一条知识点时后写覆盖先写（计划书列为 stretch）。
-3. **编辑会被重新整理覆盖**：点「重试整理」会用 LLM 结果整体覆盖手改内容，当前无保护提示。
-4. **前端无自动化测试**：编辑弹窗、失败横幅、键盘可达性以 CDP 实测为准。
-5. **堆叠分支**：`learning-content-ui` → `content-editing` → `error-retry-hardening`，合并顺序不能颠倒。
-6. **恢复仅支持单实例**：按启动时一次性扫描判定中断。
-7. **恢复不自动重跑**：有意设计，需要时传 `enqueue`。
-8. **审计需要换源**：默认 npmmirror 源没有 audit 接口，今后审计要带 `--registry=https://registry.npmjs.org/`；overrides 是临时兜底，Prisma 上游发布含修复的版本后应移除。
-9. **Chrome 未单独验证**：仅以 Edge 无头实测，Chrome 与 Edge 同内核但未独立跑过。
+针对上一轮遗留的四项风险，逐项处理如下：
+
+| 原风险 | 处理方式 | 验证 |
+| --- | --- | --- |
+| 知识点排序不可编辑 | 新增 `PATCH /knowledge-points/:id/reorder`（`direction: up\|down`），知识点列表每条加「上移/下移」按钮，首尾项自动禁用 | 界面点击第二条「上移」后顺序变化，刷新后保持；服务端 4 个用例覆盖移动、边界幂等、非法方向、404 |
+| 无并发冲突检测 | 编辑接口支持可选 `expectedUpdatedAt` 乐观锁，与服务端 `updatedAt` 比较，落后则 409；前端提交时自动带上打开弹窗时的版本，收到 409 提示「已被其他页面修改」 | 服务端 2 个用例；前端 409 分支提示 |
+| 编辑会被重新整理覆盖 | 知识点新增 `manuallyEditedAt`（迁移 `20261213063620`）；列表显示「已手动编辑」标记与计数；结构化重试时若存在手动编辑记录则 409，需 `force: true`；前端弹「重新整理会覆盖手动修改 / 仍然覆盖」确认框 | 服务端 3 个用例；界面实测确认框出现并可继续重试 |
+| Chrome 未单独验证 | 本机 Chrome 158（Chromium）无头实测 | 列表页/详情页 1280×720 无横向滚动；编辑弹窗校验与保存、待办勾选、卡片翻面三档自评均正常，控制台 0 错误 |
+
+新增文件与改动：
+
+| 文件 | 改动 |
+| --- | --- |
+| `apps/server/prisma/schema.prisma`、`prisma/migrations/20261213063620_*` | 知识点增加 `manually_edited_at` 列 |
+| `apps/server/src/repositories/knowledge-point.repository.ts` | `reorder`、`countManuallyEdited` |
+| `apps/server/src/services/learning-content.service.ts` | `moveKnowledgePoint`、`parseMoveKnowledgePointRequest`、乐观锁、编辑写 `manuallyEditedAt` |
+| `apps/server/src/services/recording.service.ts` | `parseForceOverwrite`、重试前覆盖检测 |
+| `apps/server/src/routes/knowledge-points.routes.ts` | reorder 路由、读取 `expectedUpdatedAt` |
+| `packages/shared/src/types/{learning,recording}.ts` | `manuallyEditedAt`、`ReorderKnowledgePointRequest`、`expectedUpdatedAt`、`force` |
+| `apps/web/src/features/knowledge/{KnowledgeList,KnowledgeEditModal}.tsx` | 上下移按钮、手动编辑标记、409 提示 |
+| `apps/web/src/pages/RecordingDetailPage.tsx` | 覆盖确认弹窗 |
+
+### 7.3 仍然存在（需要后续或你决策）
+
+1. **前端无自动化测试**：编辑弹窗、失败横幅、排序、覆盖确认、键盘可达性均以 CDP 实测为准，未引入组件测试框架。
+2. **堆叠分支**：`learning-content-ui` → `content-editing` → `error-retry-hardening`，合并顺序不能颠倒。
+3. **恢复仅支持单实例**：按启动时一次性扫描判定中断，多实例需改心跳/超时。
+4. **恢复不自动重跑**：有意设计，需要时传 `enqueue`。
+5. **审计需要换源**：默认 npmmirror 源无 audit 接口，今后审计要带 `--registry=https://registry.npmjs.org/`；overrides 是临时兜底，Prisma 上游发布含修复版本后应移除。
+6. **覆盖保护按「录音级」判断**：只要该录音有任意一条手动编辑，结构化重试就需要确认；无法只保留部分手改内容（重新整理本身是整体替换）。
+7. **排序不是拖拽**：提供上移/下移按钮，不支持拖拽排序；知识点较多时点击次数较多。
+8. **乐观锁依赖客户端时间戳**：`expectedUpdatedAt` 由前端原样回传服务端 `updatedAt`，不做时钟校准；若客户端篡改该值可绕过冲突检测（单用户 MVP 可接受）。
 
 ## 8. P5 后续
 

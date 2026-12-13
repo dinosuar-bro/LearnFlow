@@ -15,6 +15,7 @@ import {
   getRecordingModel,
   listRecordings,
   parseRetryStageRequest,
+  parseForceOverwrite,
   retryRecording,
 } from '../services/recording.service.js';
 import {
@@ -157,8 +158,9 @@ export function createRecordingsRouter(options: RecordingsRouterOptions): Router
 
   router.post('/:id/retry', async (req, res) => {
     const stage = parseRetryStageRequest(req.body);
+    const forceOverwrite = parseForceOverwrite(req.body);
     const db = await options.getDb();
-    const result = await retryRecording(db, req.params.id, stage);
+    const result = await retryRecording(db, req.params.id, stage, { forceOverwrite });
     if (result.stage === 'structuring') {
       options.enqueueExtraction(req.params.id);
     } else {
