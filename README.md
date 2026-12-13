@@ -6,14 +6,15 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P4 LLM 结构化与学习内容已完成**（2026-12-09）：上传 → 转写 → 结构化 → 阅读/勾选/自评 全链路已在本机跑通，代码位于 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支，待 PR 合入 `dev`。
+**P5 编辑、异常与硬化已完成**（2026-12-13）：知识点编辑、失败重试、重启恢复、安全硬化与验收回归全部通过，代码位于 `feature/error-retry-hardening` 分支，待 PR 合入 `dev`。
 
-- `apps/server`：`providers/llm`（Mock + OpenAI 兼容）、`extract-v1` 版本化提示词、输出 Schema 校验、长转写切窗与去重、抽取事务入库、三类内容 API、待办勾选、卡片自评、按阶段重试；
-- `apps/web`：详情页「转写 / 知识点 / 待办 / 卡片」四个 Tab，待办筛选与勾选、卡片翻面与三档自评、空/加载/错误态；
-- 质量门禁：`typecheck` / `lint` / `build` / `test` 全绿，全仓 145 个测试；新增 P4 验收 AC-01（10 分钟 WAV）、AC-05（非法 LLM 输出与重试）、AC-09（待办/卡片部分）；
-- 本机用真实 HTTP 上传 5 秒 WAV，走通上传 → `ready` → 页面知识点展示、待办勾选、卡片自评，浏览器控制台无错误。
+- **知识点编辑**：`PATCH /knowledge-points/:id`（标题/内容校验 + 乐观锁冲突检测）、排序（上移/下移）、「已手动编辑」标记与重新整理覆盖保护；
+- **失败重试 UI**：按 `failed_stage` 区分横幅文案与重试按钮，展示错误码、处理建议与自动重试次数；
+- **进程重启恢复**：中断任务标记 `INTERRUPTED` + 可重试，健康检查增加数据库探测与运行时长；
+- **安全硬化**：路径穿越回归、XSS 检查、安全响应头（nosniff / X-Frame-Options / Referrer-Policy）、错误响应脱敏、依赖审计（0 个已知漏洞）；
+- **兼容性与键盘可达性**：1280×720 / 1024×720 无横向滚动、键盘可完成上传/播放/勾选/翻面/编辑/弹窗关闭。
 
-P3 转写链路（PR #8/#9/#10）与 P1/P2 已完成并合入 `dev`。下一步 P5 补知识点编辑、失败重试硬化、安全与验收回归。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`p1-foundation.md`](docs/implementation/p1-foundation.md)、[`p2-recording.md`](docs/implementation/p2-recording.md)、[`p3-transcription.md`](docs/implementation/p3-transcription.md)、[`p4-learning-content.md`](docs/implementation/p4-learning-content.md)。
+P4（LLM 结构化与学习内容）代码位于 `feature/llm-extraction`、`feature/learning-content-ui`；P3 转写链路（PR #8/#9/#10）与 P1/P2 已完成并合入 `dev`。下一步 P6 验收与发布。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`p1-foundation.md`](docs/implementation/p1-foundation.md)、[`p2-recording.md`](docs/implementation/p2-recording.md)、[`p3-transcription.md`](docs/implementation/p3-transcription.md)、[`p4-learning-content.md`](docs/implementation/p4-learning-content.md)、[`p5-editing-hardening.md`](docs/implementation/p5-editing-hardening.md)。
 
 ## 环境要求
 
@@ -150,6 +151,13 @@ LearnFlow/
 | POST | `/api/v1/flashcards/:id/reviews` | `{ rating }` 为 `known\|fuzzy\|unknown`，复习次数递增 |
 | POST | `/api/v1/recordings/:id/retry` | 兼容无 body；可传 `{ stage }`，按 `failed_stage` 重试转写或结构化 |
 
+## P5 知识点编辑 API
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| PATCH | `/api/v1/knowledge-points/:id` | 编辑标题/内容；支持 `expectedUpdatedAt` 乐观锁冲突检测 |
+| PATCH | `/api/v1/knowledge-points/:id/reorder` | `{ direction }` 上移/下移排序 |
+
 结构化链路：
 
 - 转写成功自动进入 `structuring`，按 6000 字 / 60 段切窗调用 LLM，窗口重叠 2 段；
@@ -181,10 +189,11 @@ pnpm test
 - 录音 API 测试：上传/列表/详情/删除、415/413 与临时文件清理、游标分页与状态筛选、Range 206/416、删除级联；
 - 转写与结构化测试：ASR/LLM provider、状态机、队列、自动重试、转写分段校验、提示词安全边界、Schema 校验、切窗去重、事务回滚、内容 API、按阶段重试；
 - P4 验收：AC-01（10 分钟 WAV 完整链路）、AC-05（非法 LLM 输出与重试）、AC-09（待办勾选与卡片自评）；
+- P5 验收：知识点编辑/排序、乐观锁冲突、手动编辑覆盖保护、安全响应头、路径穿越回归、重启恢复、AC-02～AC-09/AC-12 回归（12 个用例）；
 - 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
-- 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点/待办/卡片展示与交互；截图见 [`docs/implementation/p4-learning-content.md`](docs/implementation/p4-learning-content.md)。
+- 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点编辑/排序、待办勾选、卡片翻面与自评；截图见各阶段实施记录。
 
-当前规模：服务端 139 个测试、共享契约 6 个测试，共 145 个。
+当前规模：服务端 209 个测试、共享契约 6 个测试，共 215 个。
 
 ## 分支与提交
 
@@ -193,7 +202,7 @@ pnpm test
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。P3 通过 PR #8、#9、#10 按顺序合入 `dev`。P4 已提交到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支并推送远端，待 PR 合入 `dev` 后再打 `v0.1.0-m2`。后续功能分支从最新 `dev` 切出。
+P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。P3 通过 PR #8、#9、#10 按顺序合入 `dev`。P4 代码已提交到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支并推送远端，待 PR 合入 `dev`。P5 代码已提交到 `feature/error-retry-hardening` 分支并推送远端，包含知识点编辑、失败重试、安全硬化与验收回归，待 PR 合入 `dev` 后打 `v0.1.0-m2`。后续功能分支从最新 `dev` 切出。
 
 ## 相关文档
 
@@ -201,6 +210,7 @@ P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squas
 - [P2 实施记录](docs/implementation/p2-recording.md)
 - [P3 实施记录](docs/implementation/p3-transcription.md)
 - [P4 实施记录](docs/implementation/p4-learning-content.md)
+- [P5 实施记录](docs/implementation/p5-editing-hardening.md)
 - [三周 MVP 开发计划](docs/developments.md)
 - [软件需求规格说明书](docs/requirements/03-软件需求规格说明书.md)
 - [ER 图与数据模型](docs/requirements/02-ER图.md)

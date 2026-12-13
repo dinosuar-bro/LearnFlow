@@ -196,6 +196,7 @@ async function markFailed(options: {
 
   logger.error('extraction_failed', {
     recordingId: options.recordingId,
+    stage: 'structuring',
     durationMs: Date.now() - options.startedAt,
     errorCode: failure.code,
     marked,

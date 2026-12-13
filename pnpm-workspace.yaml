@@ -17,3 +17,12 @@ allowBuilds:
   '@ffmpeg-installer/win32-ia32': true
   '@ffmpeg-installer/darwin-x64': true
   '@ffmpeg-installer/darwin-arm64': true
+
+# 传递依赖安全修复（pnpm audit --prod 结果）。
+# 两条链都来自 Prisma 7 的间接依赖，上游尚未放出包含补丁的版本，先用 override 顶到修复版本：
+# - ini <1.3.6：原型污染（GHSA-qqgx-2p2h-9c37），经 better-sqlite3 → prebuild-install → rc 引入
+# - effect <=3.22.0：Schema.TemplateLiteral 正则 ReDoS（GHSA-7589-6fvf-x4pw），经 prisma → @prisma/config 引入
+# 升级 Prisma 后如果上游已包含修复版本，可删除这两条 override。
+overrides:
+  ini@<1.3.6: ^1.3.6
+  effect@<=3.22.0: ^3.22.1

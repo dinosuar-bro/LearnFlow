@@ -13,6 +13,8 @@ export interface CreateKnowledgePointData {
 export interface UpdateKnowledgePointData {
   title?: string;
   content?: string;
+  sortOrder?: number;
+  manuallyEditedAt?: Date | null;
 }
 
 export function createKnowledgePointRepository(db: DbClient) {
@@ -42,13 +44,49 @@ export function createKnowledgePointRepository(db: DbClient) {
       });
     },
 
+    findById(id: string): Promise<KnowledgePoint | null> {
+      return db.knowledgePoint.findUnique({ where: { id } });
+    },
+
     update(id: string, data: UpdateKnowledgePointData): Promise<KnowledgePoint> {
       return db.knowledgePoint.update({ where: { id }, data });
+    },
+
+    /**
+     * 按给定顺序重排一条录音下的全部知识点：先按新位置写入临时负值避免唯一冲突，
+     * 再写回最终序号。调用方必须传入该录音的全部 id（缺项会被其它记录按原顺序补在后面）。
+     */
+    async reorder(recordingId: string, orderedIds: string[]): Promise<void> {
+      const existing = await db.knowledgePoint.findMany({
+        where: { recordingId },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+        select: { id: true },
+      });
+      const known = new Set(existing.map((item) => item.id));
+      const ordered = orderedIds.filter((id) => known.has(id));
+      for (const item of existing) {
+        if (!ordered.includes(item.id)) {
+          ordered.push(item.id);
+        }
+      }
+
+      await db.$transaction(async (tx) => {
+        for (const [index, id] of ordered.entries()) {
+          await tx.knowledgePoint.update({ where: { id }, data: { sortOrder: index } });
+        }
+      });
     },
 
     async deleteByRecordingId(recordingId: string): Promise<number> {
       const result = await db.knowledgePoint.deleteMany({ where: { recordingId } });
       return result.count;
+    },
+
+    /** 统计一条录音下被用户手动编辑过的知识点数量。 */
+    countManuallyEdited(recordingId: string): Promise<number> {
+      return db.knowledgePoint.count({
+        where: { recordingId, manuallyEditedAt: { not: null } },
+      });
     },
 
     deleteById(id: string): Promise<KnowledgePoint> {

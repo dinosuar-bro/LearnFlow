@@ -1,6 +1,7 @@
 import {
   REVIEW_RATINGS,
   REVIEW_STATES,
+  TEXT_LIMITS,
   TODO_STATUSES,
   type FlashcardDto,
   type KnowledgePointDto,
@@ -17,7 +18,10 @@ import type {
 } from '../generated/prisma/client.js';
 import { AppError } from '../lib/app-error.js';
 import { createFlashcardRepository } from '../repositories/flashcard.repository.js';
-import { createKnowledgePointRepository } from '../repositories/knowledge-point.repository.js';
+import {
+  createKnowledgePointRepository,
+  type UpdateKnowledgePointData,
+} from '../repositories/knowledge-point.repository.js';
 import { createRecordingRepository } from '../repositories/recording.repository.js';
 import { createTodoRepository } from '../repositories/todo.repository.js';
 
@@ -36,6 +40,7 @@ export function toKnowledgePointDto(item: KnowledgePointEntity): KnowledgePointD
     title: item.title,
     content: item.content,
     sortOrder: item.sortOrder,
+    manuallyEditedAt: item.manuallyEditedAt?.toISOString() ?? null,
     createdAt: item.createdAt.toISOString(),
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -95,6 +100,156 @@ export async function listKnowledgePoints(
   await assertRecordingExists(db, recordingId);
   const items = await createKnowledgePointRepository(db).findByRecordingId(recordingId);
   return items.map(toKnowledgePointDto);
+}
+
+/**
+ * PATCH /knowledge-points/:id 的请求体校验。
+ *
+ * 只接受 title / content 两个可选字段：至少提供一项，空值与纯空白拒绝，超长按共享上限拒绝；
+ * 未出现的字段保持原值，显式 null 视为非法而不是删除，避免误清空。
+ */
+export function parseUpdateKnowledgePointRequest(body: unknown): UpdateKnowledgePointData {
+  const record = asObject(body);
+  const keys = Object.keys(record).filter((key) => key !== 'expectedUpdatedAt');
+  const allowed: readonly string[] = ['title', 'content'];
+
+  if (keys.length === 0) {
+    throw new AppError('VALIDATION_ERROR', '请至少提交标题或内容', {
+      details: [{ field: 'title', message: '请求体不能为空' }],
+    });
+  }
+
+  const unknownKey = keys.find((key) => !allowed.includes(key));
+  if (unknownKey) {
+    throw new AppError('VALIDATION_ERROR', `不支持的字段：${unknownKey}`, {
+      details: [{ field: unknownKey, message: '只允许修改 title 与 content' }],
+    });
+  }
+
+  const data: UpdateKnowledgePointData = {};
+
+  for (const field of allowed) {
+    if (!(field in record)) {
+      continue;
+    }
+    const raw = record[field];
+    const limit =
+      field === 'title' ? TEXT_LIMITS.knowledgePointTitle : TEXT_LIMITS.knowledgePointContent;
+
+    if (typeof raw !== 'string') {
+      throw new AppError('VALIDATION_ERROR', `${field === 'title' ? '标题' : '内容'}必须是字符串`, {
+        details: [{ field, message: '类型不合法' }],
+      });
+    }
+    if (raw.trim().length === 0) {
+      throw new AppError('VALIDATION_ERROR', `${field === 'title' ? '标题' : '内容'}不能为空`, {
+        details: [{ field, message: '不能为空或只有空白字符' }],
+      });
+    }
+    if (raw.length > limit) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `${field === 'title' ? '标题' : '内容'}不能超过 ${limit} 个字符`,
+        { details: [{ field, message: `当前 ${raw.length} 个字符` }] },
+      );
+    }
+
+    if (field === 'title') {
+      data.title = raw.trim();
+    } else {
+      data.content = raw;
+    }
+  }
+
+  return data;
+}
+
+export interface UpdateKnowledgePointOptions {
+  /**
+   * 客户端读到的 `updatedAt`。传入时做乐观锁：数据库已变化则抛 409（CONFLICT），
+   * 用于「两个标签页同时编辑同一条」的场景；不传则保持后写覆盖。
+   */
+  expectedUpdatedAt?: string;
+}
+
+/**
+ * 更新知识点。`sortOrder` 由独立的重排接口维护，这里不接受，避免两个入口同时改顺序。
+ */
+export async function updateKnowledgePoint(
+  db: DbClient,
+  id: string,
+  data: UpdateKnowledgePointData,
+  options: UpdateKnowledgePointOptions = {},
+): Promise<KnowledgePointDto> {
+  const repository = createKnowledgePointRepository(db);
+  const existing = await repository.findById(id);
+  if (!existing) {
+    throw new AppError('NOT_FOUND', '知识点不存在或已被删除');
+  }
+
+  if (options.expectedUpdatedAt) {
+    const expected = Date.parse(options.expectedUpdatedAt);
+    if (Number.isNaN(expected)) {
+      throw new AppError('VALIDATION_ERROR', 'updatedAt 不是合法的时间字符串', {
+        details: [{ field: 'updatedAt', message: '需为 ISO 8601 时间' }],
+      });
+    }
+    // updatedAt 精度为毫秒，数据库写入后可能再变，用「不晚于期望值」判定是否被他人改过。
+    if (existing.updatedAt.getTime() > expected) {
+      throw new AppError('CONFLICT', '这条知识点已被其他页面修改，请刷新后再保存');
+    }
+  }
+
+  const { sortOrder: _ignored, ...editable } = data;
+  void _ignored;
+  // 记录手动编辑时间，供「重新整理会覆盖」的确认提示使用。
+  return toKnowledgePointDto(
+    await repository.update(id, { ...editable, manuallyEditedAt: new Date() }),
+  );
+}
+
+/**
+ * 上移/下移一条知识点。direction=-1 上移，1 下移；
+ * 已在首/末位时直接返回当前列表，保持幂等，前端无需处理边界。
+ */
+export async function moveKnowledgePoint(
+  db: DbClient,
+  id: string,
+  direction: -1 | 1,
+): Promise<KnowledgePointDto[]> {
+  const repository = createKnowledgePointRepository(db);
+  const existing = await repository.findById(id);
+  if (!existing) {
+    throw new AppError('NOT_FOUND', '知识点不存在或已被删除');
+  }
+
+  const items = await repository.findByRecordingId(existing.recordingId);
+  const index = items.findIndex((item) => item.id === id);
+  const target = index + direction;
+
+  if (target >= 0 && target < items.length) {
+    const ordered = items.map((item) => item.id);
+    const moved = ordered.splice(index, 1)[0];
+    if (moved) {
+      ordered.splice(target, 0, moved);
+      await repository.reorder(existing.recordingId, ordered);
+    }
+  }
+
+  const reordered = await repository.findByRecordingId(existing.recordingId);
+  return reordered.map(toKnowledgePointDto);
+}
+
+/** PATCH /knowledge-points/:id/reorder 的请求体：只接受 up / down。 */
+export function parseMoveKnowledgePointRequest(body: unknown): -1 | 1 {
+  const record = asObject(body);
+  const direction = record.direction;
+  if (direction !== 'up' && direction !== 'down') {
+    throw new AppError('VALIDATION_ERROR', '移动方向不合法', {
+      details: [{ field: 'direction', message: '允许值：up, down' }],
+    });
+  }
+  return direction === 'up' ? -1 : 1;
 }
 
 export function parseTodoStatusQuery(query: Record<string, unknown>): TodoStatus | undefined {

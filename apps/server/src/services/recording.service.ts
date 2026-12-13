@@ -16,6 +16,7 @@ import { AppError } from '../lib/app-error.js';
 import { getAudioExtension, sanitizeOriginalFilename } from '../lib/file-type.js';
 import type { ParsedRecordingListQuery } from '../lib/pagination.js';
 import { logger, toLogError } from '../lib/logger.js';
+import { createKnowledgePointRepository } from '../repositories/knowledge-point.repository.js';
 import { createRecordingRepository } from '../repositories/recording.repository.js';
 import type { MultipartFile } from '../lib/multipart.js';
 import { isProcessingStatus } from './recording-state.js';
@@ -214,7 +215,8 @@ export function parseRetryStageRequest(body: unknown): FailedStage | undefined {
     throw new AppError('VALIDATION_ERROR', '请求体必须是 JSON 对象');
   }
 
-  const raw = (body as Record<string, unknown>).stage;
+  const record = body as Record<string, unknown>;
+  const raw = record.stage;
   if (raw === undefined) {
     return undefined;
   }
@@ -227,6 +229,17 @@ export function parseRetryStageRequest(body: unknown): FailedStage | undefined {
 }
 
 /**
+ * 读取「确认覆盖手动编辑」标志。
+ * 重新整理会用 LLM 结果整体替换知识点，用户手改过的内容会丢失，必须显式确认。
+ */
+export function parseForceOverwrite(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+    return false;
+  }
+  return (body as Record<string, unknown>).force === true;
+}
+
+/**
  * 按失败阶段手动重试：仅 failed 状态可重试，自动选择 transcribing / structuring。
  * 条件更新 failed → 目标状态抢占任务，保证并发点击只有一个请求成功。
  */
@@ -234,6 +247,7 @@ export async function retryRecording(
   db: DbClient,
   id: string,
   requestedStage?: FailedStage,
+  options: { forceOverwrite?: boolean } = {},
 ): Promise<RetryRecordingResult> {
   const repository = createRecordingRepository(db);
   const recording = await repository.findById(id);
@@ -256,6 +270,25 @@ export async function retryRecording(
   }
   if (requestedStage && requestedStage !== failedStage) {
     throw new AppError('CONFLICT', `当前失败阶段为 ${failedStage}，不能按 ${requestedStage} 重试`);
+  }
+
+  // 重新整理会整体替换知识点；用户手改过的内容需要显式确认才允许覆盖。
+  if (failedStage === 'structuring' && !options.forceOverwrite) {
+    const editedCount = await createKnowledgePointRepository(db).countManuallyEdited(id);
+    if (editedCount > 0) {
+      throw new AppError(
+        'CONFLICT',
+        `有 ${editedCount} 条知识点已被手动修改，重新整理会用 AI 结果覆盖这些修改`,
+        {
+          details: [
+            {
+              field: 'force',
+              message: '确认覆盖请提交 { "force": true }',
+            },
+          ],
+        },
+      );
+    }
   }
 
   const claimed = await repository.transitionStatus(id, ['failed'], {

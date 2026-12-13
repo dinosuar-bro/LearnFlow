@@ -231,6 +231,279 @@ describe('PATCH /api/v1/todos/:id', () => {
   });
 });
 
+describe('PATCH /api/v1/knowledge-points/:id', () => {
+  async function firstKnowledgePointId(recordingId: string): Promise<string> {
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+    }>;
+    const id = items[0]?.id;
+    if (!id) {
+      throw new Error('缺少知识点夹具');
+    }
+    return id;
+  }
+
+  it('编辑标题与内容后列表与详情保持新值，标题首尾空白被裁剪', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: '  新标题  ', content: '新内容第一行\n第二行' })
+      .expect(200);
+
+    expect(updated.body.data.id).toBe(id);
+    expect(updated.body.data.title).toBe('新标题');
+    expect(updated.body.data.content).toBe('新内容第一行\n第二行');
+
+    const list = (await getList(
+      `/api/v1/recordings/${recordingId}/knowledge-points`,
+    )) as Array<{ id: string; title: string; content: string }>;
+    const persisted = list.find((item) => item.id === id);
+    expect(persisted?.title).toBe('新标题');
+    expect(persisted?.content).toBe('新内容第一行\n第二行');
+  });
+
+  it('只提交一个字段时另一字段保持不变', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+    const before = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      content: string;
+    }>;
+    const originalContent = before.find((item) => item.id === id)?.content;
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: '仅改标题' })
+      .expect(200);
+
+    expect(updated.body.data.title).toBe('仅改标题');
+    expect(updated.body.data.content).toBe(originalContent);
+  });
+
+  it('空值、纯空白、超长、空请求体与未知字段返回 400', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+    const patch = (body: unknown) =>
+      request(context.app).patch(`/api/v1/knowledge-points/${id}`).send(body as object);
+
+    await patch({}).expect(400);
+    await patch({ title: '' }).expect(400);
+    await patch({ title: '   ' }).expect(400);
+    await patch({ content: '' }).expect(400);
+    await patch({ title: null }).expect(400);
+    await patch({ title: 'x'.repeat(201) }).expect(400);
+    await patch({ content: 'x'.repeat(5001) }).expect(400);
+    await patch({ sortOrder: 3 }).expect(400);
+
+    const unchanged = (await getList(
+      `/api/v1/recordings/${recordingId}/knowledge-points`,
+    )) as Array<{ id: string; title: string }>;
+    expect(unchanged.find((item) => item.id === id)?.title).toBe(
+      MOCK_LLM_EXTRACTION.knowledgePoints[0]?.title,
+    );
+  });
+
+  it('边界长度可保存，知识点不存在返回 404', async () => {
+    const recordingId = await createReadyRecording();
+    const id = await firstKnowledgePointId(recordingId);
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}`)
+      .send({ title: 'x'.repeat(200), content: 'y'.repeat(5000) })
+      .expect(200);
+
+    const missing = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${MISSING_ID}`)
+      .send({ title: '不存在' })
+      .expect(404);
+    expect(missing.body.error.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('PATCH /api/v1/knowledge-points/:id/reorder', () => {
+  type Item = { id: string; title: string; sortOrder: number };
+
+  async function listItems(recordingId: string): Promise<Item[]> {
+    return (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Item[];
+  }
+
+  it('上移与下移改变顺序并持久化，首末位边界保持幂等', async () => {
+    const recordingId = await createReadyRecording();
+    const before = await listItems(recordingId);
+    const first = before[0];
+    const second = before[1];
+    if (!first || !second) throw new Error('缺少知识点夹具');
+
+    const moved = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${second.id}/reorder`)
+      .send({ direction: 'up' })
+      .expect(200);
+    const afterUp = moved.body.data as Item[];
+    expect(afterUp[0]?.id).toBe(second.id);
+    expect(afterUp[1]?.id).toBe(first.id);
+
+    const persisted = await listItems(recordingId);
+    expect(persisted.map((item) => item.id)).toEqual(afterUp.map((item) => item.id));
+    expect(persisted.map((item) => item.sortOrder)).toEqual(persisted.map((_, index) => index));
+
+    // 再下移回原位
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${second.id}/reorder`)
+      .send({ direction: 'down' })
+      .expect(200);
+    expect((await listItems(recordingId)).map((item) => item.id)).toEqual(
+      before.map((item) => item.id),
+    );
+  });
+
+  it('第一条上移与最后一条下移不改变顺序', async () => {
+    const recordingId = await createReadyRecording();
+    const before = await listItems(recordingId);
+    const first = before[0];
+    const last = before[before.length - 1];
+    if (!first || !last) throw new Error('缺少知识点夹具');
+
+    const top = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${first.id}/reorder`)
+      .send({ direction: 'up' })
+      .expect(200);
+    expect((top.body.data as Item[]).map((item) => item.id)).toEqual(before.map((i) => i.id));
+
+    const bottom = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${last.id}/reorder`)
+      .send({ direction: 'down' })
+      .expect(200);
+    expect((bottom.body.data as Item[]).map((item) => item.id)).toEqual(before.map((i) => i.id));
+  });
+
+  it('非法方向返回 400，知识点不存在返回 404', async () => {
+    const recordingId = await createReadyRecording();
+    const items = await listItems(recordingId);
+    const id = items[0]?.id;
+    if (!id) throw new Error('缺少知识点夹具');
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${id}/reorder`)
+      .send({ direction: 'left' })
+      .expect(400);
+    await request(context.app).patch(`/api/v1/knowledge-points/${id}/reorder`).send({}).expect(400);
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${MISSING_ID}/reorder`)
+      .send({ direction: 'up' })
+      .expect(404);
+  });
+});
+
+describe('知识点并发冲突（乐观锁）', () => {
+  it('expectedUpdatedAt 落后于当前值返回 409，且不覆盖已保存内容', async () => {
+    const recordingId = await createReadyRecording();
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      updatedAt: string;
+    }>;
+    const target = items[0];
+    if (!target) throw new Error('缺少知识点夹具');
+
+    const originalUpdatedAt = target.updatedAt;
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ title: '先保存的标题' })
+      .expect(200);
+
+    // 第二个标签页仍拿着旧版本号提交
+    const conflict = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ title: '后保存的标题', expectedUpdatedAt: originalUpdatedAt })
+      .expect(409);
+    expect(conflict.body.error.code).toBe('CONFLICT');
+
+    const latest = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      title: string;
+    }>;
+    expect(latest.find((item) => item.id === target.id)?.title).toBe('先保存的标题');
+  });
+
+  it('带上最新 updatedAt 可以正常保存；非法时间格式返回 400', async () => {
+    const recordingId = await createReadyRecording();
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      updatedAt: string;
+    }>;
+    const target = items[0];
+    if (!target) throw new Error('缺少知识点夹具');
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ title: '第二次保存', expectedUpdatedAt: target.updatedAt })
+      .expect(200);
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ title: '第三次', expectedUpdatedAt: 'not-a-date' })
+      .expect(400);
+  });
+
+  it('编辑后记录 manuallyEditedAt', async () => {
+    const recordingId = await createReadyRecording();
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+      manuallyEditedAt: string | null;
+    }>;
+    const target = items[0];
+    if (!target) throw new Error('缺少知识点夹具');
+    expect(target.manuallyEditedAt).toBeNull();
+
+    const updated = await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ content: '手动改过的内容' })
+      .expect(200);
+    expect(updated.body.data.manuallyEditedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+});
+
+describe('POST /api/v1/recordings/:id/retry 覆盖保护', () => {
+  it('存在手动编辑的知识点时结构化重试 409，force=true 后允许', async () => {
+    const recordingId = await createReadyRecording();
+    const items = (await getList(`/api/v1/recordings/${recordingId}/knowledge-points`)) as Array<{
+      id: string;
+    }>;
+    const target = items[0];
+    if (!target) throw new Error('缺少知识点夹具');
+
+    await request(context.app)
+      .patch(`/api/v1/knowledge-points/${target.id}`)
+      .send({ title: '手动修改' })
+      .expect(200);
+
+    // 构造结构化失败状态
+    await context.db.recording.update({
+      where: { id: recordingId },
+      data: { status: 'failed', failedStage: 'structuring', errorCode: 'LLM_FAILED' },
+    });
+
+    const blocked = await request(context.app)
+      .post(`/api/v1/recordings/${recordingId}/retry`)
+      .send({ stage: 'structuring' })
+      .expect(409);
+    expect(blocked.body.error.message).toContain('手动修改');
+
+    const forced = await request(context.app)
+      .post(`/api/v1/recordings/${recordingId}/retry`)
+      .send({ stage: 'structuring', force: true })
+      .expect(202);
+    expect(forced.body.data.status).toBe('structuring');
+
+    await context.waitForIdle();
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${recordingId}`)
+      .expect(200);
+    expect(detail.body.data.status).toBe('ready');
+  });
+});
+
 describe('POST /api/v1/flashcards/:id/reviews', () => {
   it('自评递增 reviewCount 并更新状态与最近复习时间', async () => {
     const recordingId = await createReadyRecording();
