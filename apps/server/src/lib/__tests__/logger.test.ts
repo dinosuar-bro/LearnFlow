@@ -46,7 +46,7 @@ describe('logger 白名单', () => {
     writeSpy.mockRestore();
   });
 
-  it('白名单丢弃音频路径、正文与卡片内容', () => {
+  it('丢弃音频路径、正文与卡片内容，保留元数据', () => {
     const sanitized = sanitizeLogContext({
       recordingId: '01a26df1',
       stage: 'transcribing',
@@ -54,6 +54,8 @@ describe('logger 白名单', () => {
       transcriptText: '这是整段转写正文',
       filePath: 'D:/storage/recordings/01a26df1/original.mp3',
       cardFront: '卡片正面内容',
+      knowledgePointTitle: '知识点标题',
+      audioBody: Buffer.from('binary'),
     });
 
     expect(sanitized).toEqual({
@@ -61,6 +63,64 @@ describe('logger 白名单', () => {
       stage: 'transcribing',
       durationMs: 12,
     });
+  });
+
+  it('新增日志字段不再需要登记，长自由文本自动脱敏截断', () => {
+    const sanitized = sanitizeLogContext({
+      someNewMetric: 42,
+      anotherFlag: true,
+      reason: 'status_changed',
+      longNote: `${'x'.repeat(400)} token=abcdef123456`,
+    });
+
+    expect(sanitized).toMatchObject({
+      someNewMetric: 42,
+      anotherFlag: true,
+      reason: 'status_changed',
+    });
+    const longNote = String(sanitized.longNote);
+    expect(longNote.length).toBeLessThanOrEqual(201);
+    expect(longNote).not.toContain('abcdef123456');
+  });
+
+  it('请求路径与文件大小等元数据不会被误拦', () => {
+    const sanitized = sanitizeLogContext({
+      requestId: 'abc',
+      method: 'PATCH',
+      path: '/api/v1/knowledge-points/01a2',
+      status: 404,
+      durationMs: 22,
+      fileSizeBytes: 24044,
+      mimeType: 'audio/wav',
+      sourceDurationMs: 3000,
+      processedBytes: 0,
+      retryCount: 2,
+    });
+
+    expect(sanitized).toEqual({
+      requestId: 'abc',
+      method: 'PATCH',
+      path: '/api/v1/knowledge-points/01a2',
+      status: 404,
+      durationMs: 22,
+      fileSizeBytes: 24044,
+      mimeType: 'audio/wav',
+      sourceDurationMs: 3000,
+      processedBytes: 0,
+      retryCount: 2,
+    });
+  });
+
+  it('嵌套对象只在 error / db 上递归，其余结构整体丢弃', () => {
+    const sanitized = sanitizeLogContext({
+      error: toLogError(new Error('boom')),
+      db: 'ok',
+      requestBody: { title: '上传标题', audio: 'base64...' },
+    });
+
+    expect(sanitized.db).toBe('ok');
+    expect(sanitized.error).toEqual({ name: 'Error', detail: 'boom' });
+    expect(sanitized).not.toHaveProperty('requestBody');
   });
 
   it('写盘记录同样经过裁剪，且带上 level / message / time', () => {
@@ -97,13 +157,14 @@ describe('logger 白名单', () => {
       message: string;
       stage: string;
       errorCode: string;
-      error: { name: string; message: string };
+      error: { name: string; detail: string };
     };
     expect(record).toMatchObject({
       message: 'extraction_failed',
       stage: 'structuring',
       errorCode: 'LLM_FAILED',
     });
-    expect(record.error.message).not.toContain('abcdef123456');
+    expect(record.error.detail).not.toContain('abcdef123456');
+    expect(record.error.detail).toContain('call failed with');
   });
 });
