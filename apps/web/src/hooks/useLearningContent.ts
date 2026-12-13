@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   FlashcardDto,
+  KnowledgePointDto,
   ReviewRating,
   TodoDto,
   TodoStatus,
+  UpdateKnowledgePointRequest,
 } from '@learnflow/shared';
 import { fetchFlashcards, reviewFlashcard } from '../api/flashcards';
-import { fetchKnowledgePoints } from '../api/knowledge-points';
+import { fetchKnowledgePoints, updateKnowledgePoint } from '../api/knowledge-points';
 import { fetchTodos, updateTodoStatus } from '../api/todos';
 
 /**
@@ -41,6 +43,27 @@ export function useFlashcards(recordingId: string | undefined, enabled: boolean)
     queryKey: flashcardsKey(recordingId ?? ''),
     queryFn: () => fetchFlashcards(recordingId as string),
     enabled: Boolean(recordingId) && enabled,
+  });
+}
+
+/** 编辑成功后用服务端返回的 DTO 替换单条知识点，再失效列表缓存以便重新排序/校验。 */
+export function useUpdateKnowledgePoint(recordingId: string) {
+  const queryClient = useQueryClient();
+  const key = knowledgePointsKey(recordingId);
+
+  return useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: UpdateKnowledgePointRequest }) =>
+      updateKnowledgePoint(id, payload),
+
+    onSuccess: (item) => {
+      queryClient.setQueryData<KnowledgePointDto[]>(key, (items) =>
+        items?.map((existing) => (existing.id === item.id ? item : existing)),
+      );
+    },
+
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: key });
+    },
   });
 }
 

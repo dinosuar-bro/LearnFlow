@@ -1,6 +1,7 @@
 import {
   REVIEW_RATINGS,
   REVIEW_STATES,
+  TEXT_LIMITS,
   TODO_STATUSES,
   type FlashcardDto,
   type KnowledgePointDto,
@@ -17,7 +18,10 @@ import type {
 } from '../generated/prisma/client.js';
 import { AppError } from '../lib/app-error.js';
 import { createFlashcardRepository } from '../repositories/flashcard.repository.js';
-import { createKnowledgePointRepository } from '../repositories/knowledge-point.repository.js';
+import {
+  createKnowledgePointRepository,
+  type UpdateKnowledgePointData,
+} from '../repositories/knowledge-point.repository.js';
 import { createRecordingRepository } from '../repositories/recording.repository.js';
 import { createTodoRepository } from '../repositories/todo.repository.js';
 
@@ -95,6 +99,81 @@ export async function listKnowledgePoints(
   await assertRecordingExists(db, recordingId);
   const items = await createKnowledgePointRepository(db).findByRecordingId(recordingId);
   return items.map(toKnowledgePointDto);
+}
+
+/**
+ * PATCH /knowledge-points/:id 的请求体校验。
+ *
+ * 只接受 title / content 两个可选字段：至少提供一项，空值与纯空白拒绝，超长按共享上限拒绝；
+ * 未出现的字段保持原值，显式 null 视为非法而不是删除，避免误清空。
+ */
+export function parseUpdateKnowledgePointRequest(body: unknown): UpdateKnowledgePointData {
+  const record = asObject(body);
+  const keys = Object.keys(record);
+  const allowed: readonly string[] = ['title', 'content'];
+
+  if (keys.length === 0) {
+    throw new AppError('VALIDATION_ERROR', '请至少提交标题或内容', {
+      details: [{ field: 'title', message: '请求体不能为空' }],
+    });
+  }
+
+  const unknownKey = keys.find((key) => !allowed.includes(key));
+  if (unknownKey) {
+    throw new AppError('VALIDATION_ERROR', `不支持的字段：${unknownKey}`, {
+      details: [{ field: unknownKey, message: '只允许修改 title 与 content' }],
+    });
+  }
+
+  const data: UpdateKnowledgePointData = {};
+
+  for (const field of allowed) {
+    if (!(field in record)) {
+      continue;
+    }
+    const raw = record[field];
+    const limit =
+      field === 'title' ? TEXT_LIMITS.knowledgePointTitle : TEXT_LIMITS.knowledgePointContent;
+
+    if (typeof raw !== 'string') {
+      throw new AppError('VALIDATION_ERROR', `${field === 'title' ? '标题' : '内容'}必须是字符串`, {
+        details: [{ field, message: '类型不合法' }],
+      });
+    }
+    if (raw.trim().length === 0) {
+      throw new AppError('VALIDATION_ERROR', `${field === 'title' ? '标题' : '内容'}不能为空`, {
+        details: [{ field, message: '不能为空或只有空白字符' }],
+      });
+    }
+    if (raw.length > limit) {
+      throw new AppError(
+        'VALIDATION_ERROR',
+        `${field === 'title' ? '标题' : '内容'}不能超过 ${limit} 个字符`,
+        { details: [{ field, message: `当前 ${raw.length} 个字符` }] },
+      );
+    }
+
+    if (field === 'title') {
+      data.title = raw.trim();
+    } else {
+      data.content = raw;
+    }
+  }
+
+  return data;
+}
+
+export async function updateKnowledgePoint(
+  db: DbClient,
+  id: string,
+  data: UpdateKnowledgePointData,
+): Promise<KnowledgePointDto> {
+  const repository = createKnowledgePointRepository(db);
+  const existing = await repository.findById(id);
+  if (!existing) {
+    throw new AppError('NOT_FOUND', '知识点不存在或已被删除');
+  }
+  return toKnowledgePointDto(await repository.update(id, data));
 }
 
 export function parseTodoStatusQuery(query: Record<string, unknown>): TodoStatus | undefined {
