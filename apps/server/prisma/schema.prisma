@@ -82,6 +82,8 @@ model KnowledgePoint {
   title           String
   content         String
   sortOrder       Int      @map("sort_order")
+  // 用户手动编辑过的时间；重新整理会用 LLM 结果整体覆盖，需要据此提示确认。
+  manuallyEditedAt DateTime? @map("manually_edited_at")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
 

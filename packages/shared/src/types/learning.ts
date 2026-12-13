@@ -8,6 +8,8 @@ export interface KnowledgePointDto {
   title: string;
   content: string;
   sortOrder: number;
+  /** 用户最后一次手动编辑的时间；重新整理覆盖前据此提示确认。 */
+  manuallyEditedAt: IsoDateTime | null;
   createdAt: IsoDateTime;
   updatedAt: IsoDateTime;
 }
@@ -41,6 +43,13 @@ export interface FlashcardDto {
 export interface UpdateKnowledgePointRequest {
   title?: string;
   content?: string;
+  /** 乐观锁：客户端读到的 updatedAt；服务端发现已变化时返回 409。 */
+  expectedUpdatedAt?: IsoDateTime;
+}
+
+/** PATCH /knowledge-points/:id/reorder 的请求体。 */
+export interface ReorderKnowledgePointRequest {
+  direction: 'up' | 'down';
 }
 
 export interface UpdateTodoRequest {

@@ -50,7 +50,8 @@ export function useRetryTranscription(id: string | undefined) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (stage?: FailedStage) => retryTranscription(id as string, stage),
+    mutationFn: ({ stage, force }: { stage?: FailedStage; force?: boolean } = {}) =>
+      retryTranscription(id as string, stage, force ?? false),
     onSuccess: async (recording) => {
       queryClient.setQueryData(['recording', id], recording);
       queryClient.removeQueries({ queryKey: ['transcript', id] });

@@ -1,4 +1,8 @@
-import type { KnowledgePointDto, UpdateKnowledgePointRequest } from '@learnflow/shared';
+import type {
+  KnowledgePointDto,
+  ReorderKnowledgePointRequest,
+  UpdateKnowledgePointRequest,
+} from '@learnflow/shared';
 import { apiRequest } from '../lib/http';
 
 export function fetchKnowledgePoints(recordingId: string): Promise<KnowledgePointDto[]> {
@@ -15,4 +19,15 @@ export function updateKnowledgePoint(
     method: 'PATCH',
     body: JSON.stringify(payload),
   });
+}
+
+/** 上移/下移一条知识点，返回整组重排后的列表。 */
+export function moveKnowledgePoint(
+  id: string,
+  direction: ReorderKnowledgePointRequest['direction'],
+): Promise<KnowledgePointDto[]> {
+  return apiRequest<KnowledgePointDto[]>(
+    `/knowledge-points/${encodeURIComponent(id)}/reorder`,
+    { method: 'PATCH', body: JSON.stringify({ direction }) },
+  );
 }
