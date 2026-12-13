@@ -78,6 +78,45 @@ P5 在计划书中有 8 项任务。为便于逐段交付与复核，拆成 6 �
 | `apps/web/src/features/knowledge/KnowledgeEditModal.tsx` | 新增。表单弹窗、脏字段提交、校验、成功/失败提示 |
 | `apps/web/src/features/knowledge/KnowledgeList.tsx` | 每条知识点右侧「编辑」按钮（带 `aria-label`），持有弹窗状态 |
 
+### 3.3 依赖审计（2026-12-13 补做）
+
+本机 `.npmrc` 使用 `registry.npmmirror.com`，该源没有实现 audit 接口，因此首次执行报 `ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS`。本次用 `--registry` **临时指定官方源** 执行，未改动全局或用户级配置：
+
+```powershell
+pnpm audit --prod --registry=https://registry.npmjs.org/
+```
+
+首次结果（2 个 high，均为 Prisma 7 的传递依赖）：
+
+| 包 | 版本 | 漏洞 | 传递链 |
+| --- | --- | --- | --- |
+| `ini` | 1.3.0 | 原型污染 GHSA-qqgx-2p2h-9c37（`<1.3.6`） | `@prisma/adapter-better-sqlite3` / `prisma` → `better-sqlite3` → `prebuild-install` → `rc` → `ini` |
+| `effect` | 3.20.0 | `Schema.TemplateLiteral` 正则 ReDoS GHSA-7589-6fvf-x4pw（`<=3.22.0`） | `prisma` → `@prisma/config` → `effect`（上游锁定精确版本 3.20.0） |
+
+处理方式：在根 `pnpm-workspace.yaml` 增加 overrides（未直接升级 Prisma，避免超出本阶段范围）：
+
+```yaml
+overrides:
+  ini@<1.3.6: ^1.3.6
+  effect@<=3.22.0: ^3.22.1
+```
+
+修复后实际安装 `ini@1.3.8`、`effect@3.22.6`，重新审计结果 **`No known vulnerabilities found`**。
+
+回归验证（确认传递依赖升级没有破坏链路）：
+
+| 命令/场景 | 结果 |
+| --- | --- |
+| `pnpm install --registry=https://registry.npmjs.org/` | 成功；仅 `ini`、`effect` 被替换，pnpm 顺带去重了若干旧版本 |
+| `pnpm typecheck` / `pnpm lint` | 通过 |
+| `pnpm test` | 通过；server 209 个、shared 6 个 |
+| `pnpm build` | 通过（web bundle 1.32 MB / gzip 417 KB） |
+| 运行时：Prisma CLI generate + 建表 | 正常，`prisma generate` 成功 |
+| 运行时：better-sqlite3 读写 | `/health` 返回 `db=ok`；列表查询正常 |
+| 完整链路 | 上传 WAV → `ready` → 3 条知识点 → 删除 204 |
+
+> 备注：`pnpm install` 会按 overrides 重新解析锁文件，`pnpm-lock.yaml` 有变更，需与 `pnpm-workspace.yaml` 一起提交。
+
 ## 4. 与计划书的差异
 
 | 项 | 计划书 | 实际 | 原因 |
@@ -199,7 +238,7 @@ POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
 | 密钥扫描 | `git ls-files` 确认 `.env`、`storage/`、`data/` 均未入库；全仓扫描只命中测试用的假密钥；`.env.example` 不含真实值 |
 | 错误响应脱敏 | 全局错误中间件只返回统一错误码与中文消息；新增测试确认响应不含异常栈、`D:\` 路径、`node_modules` 片段 |
 | 安全响应头 | 新增 `security-headers.ts`：`nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy: no-referrer`、`Cross-Origin-Resource-Policy: same-site`（未引入 helmet 依赖） |
-| 依赖审计 | `pnpm audit` 在 npmmirror 源不可用（`ERR_PNPM_AUDIT_ENDPOINT_NOT_EXISTS`），**未完成**，见风险清单 |
+| 依赖审计 | 已执行（见 3.3），修复后 `No known vulnerabilities found` |
 
 **兼容性与键盘可达性**
 
@@ -240,6 +279,7 @@ POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
 | 错误消息可能夹带密钥/路径 | `toLogError` 统一脱敏；对外错误响应不含异常详情 |
 | 缺少安全响应头 | 新增 `security-headers.ts`，成功与失败响应均覆盖 |
 | 兼容性/键盘可达性未验证 | 本机 1280×720、1024×720 实测无横向滚动；编辑/勾选/翻面/弹窗 Esc 均可用键盘完成 |
+| 依赖漏洞未审计 | 换官方源执行 `pnpm audit --prod`，发现 2 个 high（ini 原型污染、effect ReDoS），已用 overrides 修复并完成回归（见 3.3） |
 
 ### 7.2 仍然存在（需要后续或你决策）
 
@@ -250,7 +290,7 @@ POST /recordings/p5-demo-llm-failed/retry  {"stage":"transcribing"}
 5. **堆叠分支**：`learning-content-ui` → `content-editing` → `error-retry-hardening`，合并顺序不能颠倒。
 6. **恢复仅支持单实例**：按启动时一次性扫描判定中断。
 7. **恢复不自动重跑**：有意设计，需要时传 `enqueue`。
-8. **依赖漏洞审计未完成**：本机 registry（npmmirror）不提供 audit 接口；需换官方源或有网环境执行 `pnpm audit --prod`。
+8. **审计需要换源**：默认 npmmirror 源没有 audit 接口，今后审计要带 `--registry=https://registry.npmjs.org/`；overrides 是临时兜底，Prisma 上游发布含修复的版本后应移除。
 9. **Chrome 未单独验证**：仅以 Edge 无头实测，Chrome 与 Edge 同内核但未独立跑过。
 
 ## 8. P5 后续
