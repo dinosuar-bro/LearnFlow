@@ -6,15 +6,13 @@ MVP 为单用户、本机运行；音频、转写与学习内容默认保存在�
 
 ## 当前进度
 
-**P5 编辑、异常与硬化已完成**（2026-12-13）：知识点编辑、失败重试、重启恢复、安全硬化与验收回归全部通过，代码位于 `feature/error-retry-hardening` 分支，待 PR 合入 `dev`。
+**v0.1.0 发布准备完成**（2026-12-15）：P0～P6 全部阶段完成，`dev` 通过全量门禁（`install --frozen-lockfile` / `typecheck` / `lint` / `build` / 测试）。发布说明见 [`CHANGELOG.md`](CHANGELOG.md)，`dev → main` 发布合并、`v0.1.0` tag 与 `main → dev` 回同步由仓库负责人执行。
 
-- **知识点编辑**：`PATCH /knowledge-points/:id`（标题/内容校验 + 乐观锁冲突检测）、排序（上移/下移）、「已手动编辑」标记与重新整理覆盖保护；
-- **失败重试 UI**：按 `failed_stage` 区分横幅文案与重试按钮，展示错误码、处理建议与自动重试次数；
-- **进程重启恢复**：中断任务标记 `INTERRUPTED` + 可重试，健康检查增加数据库探测与运行时长；
-- **安全硬化**：路径穿越回归、XSS 检查、安全响应头（nosniff / X-Frame-Options / Referrer-Policy）、错误响应脱敏、依赖审计（0 个已知漏洞）；
-- **兼容性与键盘可达性**：1280×720 / 1024×720 无横向滚动、键盘可完成上传/播放/勾选/翻面/编辑/弹窗关闭。
+- **功能范围**：录音上传与 Range 播放、异步 ASR 转写（含可选 FFmpeg 预处理）、LLM 结构化、知识点编辑/排序/乐观锁、待办勾选、卡片自评、失败重试与重启恢复、安全硬化；
+- **验收**：AC-01～AC-09、AC-12 由 `apps/server/src/__tests__/acceptance.suite.test.ts` 统一回归，手工清单见 [`docs/acceptance.md`](docs/acceptance.md)；
+- **未纳入本版**：转写搜索（AC-10）、待办/卡片增删改、上传取消、10,000 条压测，均延后到 v0.2。
 
-P4（LLM 结构化与学习内容）代码位于 `feature/llm-extraction`、`feature/learning-content-ui`；P3 转写链路（PR #8/#9/#10）与 P1/P2 已完成并合入 `dev`。下一步 P6 验收与发布。完整排期见 [`docs/developments.md`](docs/developments.md)，实施记录见 [`p1-foundation.md`](docs/implementation/p1-foundation.md)、[`p2-recording.md`](docs/implementation/p2-recording.md)、[`p3-transcription.md`](docs/implementation/p3-transcription.md)、[`p4-learning-content.md`](docs/implementation/p4-learning-content.md)、[`p5-editing-hardening.md`](docs/implementation/p5-editing-hardening.md)。
+排期与偏差见 [`docs/developments.md`](docs/developments.md)，各阶段实施记录见 [`p1-foundation.md`](docs/implementation/p1-foundation.md)、[`p2-recording.md`](docs/implementation/p2-recording.md)、[`p3-transcription.md`](docs/implementation/p3-transcription.md)、[`p3-5-audio-preprocess.md`](docs/implementation/p3-5-audio-preprocess.md)、[`p4-learning-content.md`](docs/implementation/p4-learning-content.md)、[`p5-editing-hardening.md`](docs/implementation/p5-editing-hardening.md)。
 
 ## 环境要求
 
@@ -37,6 +35,11 @@ pnpm install
 Copy-Item apps/server/.env.example apps/server/.env
 Copy-Item apps/web/.env.example apps/web/.env
 
+# 生成 Prisma Client 并构建 shared：db:* / dev / test 之外的第一步需要它们，
+# 否则干净克隆执行 db:seed 会报「找不到 src/generated/prisma」或 shared/dist。
+pnpm db:generate
+pnpm build
+
 pnpm db:migrate
 pnpm db:seed
 
@@ -46,12 +49,14 @@ pnpm dev
 启动后：
 
 - 前端：<http://localhost:5173>
-- 后端健康检查：<http://127.0.0.1:3000/api/v1/health>，返回 `{ "data": { "status": "ok" } }`
+- 后端健康检查：<http://127.0.0.1:3000/api/v1/health>，返回 `{ "data": { "status": "ok", "uptimeSeconds": <数字>, "db": "ok" } }`
 - 前端通过 Vite 代理访问 `/api/v1`，开发时不需要额外配置 CORS。
 
 `pnpm dev` 会先构建 `packages/shared`，再并行启动 shared 监听、server（Node `--watch` + `tsx`）与 web（Vite）。
 
 > 未复制 `.env` 也能启动：`DATABASE_URL` 默认解析到仓库根目录 `data/learnflow.db`，`UPLOAD_DIR` 默认解析到 `storage/`。复制模板便于后续配置 ASR/LLM。
+
+> `pnpm db:seed` 写入的演示录音自带一条 52 秒的占位 WAV（seed 时生成，不进仓库），用于验证详情页播放与分段定位；真实 ASR/LLM 结果需要用你自己的音频上传。
 
 ## 常用脚本
 
@@ -61,7 +66,7 @@ pnpm dev
 | `pnpm build`                                                      | 按依赖顺序构建全部 workspace                |
 | `pnpm typecheck`                                                  | 先构建 shared，再做全量 TypeScript 检查     |
 | `pnpm lint`                                                       | ESLint 检查                                 |
-| `pnpm test`                                                       | 运行各包 Vitest 测试                        |
+| `pnpm test`                                                       | 运行各包 Vitest 测试（当前 238 个）         |
 | `pnpm db:generate`                                                | 生成 Prisma Client                          |
 | `pnpm db:migrate`                                                 | 应用已提交的迁移（`prisma migrate deploy`） |
 | `pnpm db:seed`                                                    | 写入幂等演示数据                            |
@@ -99,7 +104,7 @@ LearnFlow/
 │        ├─ providers/      # ASR / LLM 适配层（Mock 与 OpenAI 兼容）
 │        ├─ repositories/   # 唯一接触 Prisma 的数据访问层
 │        ├─ routes/         # 只做参数校验与调用 service
-│        └─ services/       # 录音生命周期、转写编排、结构化抽取、学习内容
+│        └─ services/       # 录音生命周期、转写编排、结构化抽取、学习内容、演示音频生成
 ├─ packages/
 │  └─ shared/               # 前后端共享 DTO、错误码、枚举、上限
 ├─ docs/
@@ -120,7 +125,7 @@ LearnFlow/
 - **错误体**：失败统一 `{ error: { code, message, details? } }`；错误码与 HTTP 状态映射在 `packages/shared/src/errors.ts`。
 - **成功体**：`{ data }`，列表可附 `{ meta: { nextCursor, hasMore } }`。
 - **迁移**：`apps/server/prisma/migrations/<timestamp>_0001_init`，只追加、不改已应用迁移。
-- **seed**：固定 ID 写入一条演示录音/转写/知识点/待办/卡片，重复执行不重复写入；`P6` 会补充验收数据。
+- **seed**：固定 ID 写入一条演示录音/转写/知识点/待办/卡片，重复执行不重复写入；同时校验并补齐演示音频（`recordings/<id>/original.wav`）。
 - **生成客户端**：`apps/server/src/generated/prisma` 不入库，由 `prisma generate` 重建（`typecheck` / `build` / `test` / `dev` 前自动执行）。
 
 ## P2 录音 API
@@ -190,10 +195,13 @@ pnpm test
 - 转写与结构化测试：ASR/LLM provider、状态机、队列、自动重试、转写分段校验、提示词安全边界、Schema 校验、切窗去重、事务回滚、内容 API、按阶段重试；
 - P4 验收：AC-01（10 分钟 WAV 完整链路）、AC-05（非法 LLM 输出与重试）、AC-09（待办勾选与卡片自评）；
 - P5 验收：知识点编辑/排序、乐观锁冲突、手动编辑覆盖保护、安全响应头、路径穿越回归、重启恢复、AC-02～AC-09/AC-12 回归（12 个用例）；
+- P6 验收：`acceptance.suite.test.ts` 单实例顺序回归 AC-01～AC-09、AC-12（13 个用例）；`demo-audio.test.ts` 保证 seed 演示录音可播放、可 Range 切分；
 - 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
 - 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点编辑/排序、待办勾选、卡片翻面与自评；截图见各阶段实施记录。
 
-当前规模：服务端 209 个测试、共享契约 6 个测试，共 215 个。
+当前规模：服务端 232 个测试、共享契约 6 个测试，共 238 个。
+
+发布前完整验收流程见 [`docs/acceptance.md`](docs/acceptance.md)。
 
 ## 分支与提交
 
@@ -202,7 +210,7 @@ pnpm test
 - 禁止直接向 `main`、`dev` 提交与 force push；
 - 提交信息使用 Conventional Commits，例如 `feat(recording): 支持音频上传与建档`。
 
-P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。P3 通过 PR #8、#9、#10 按顺序合入 `dev`。P4 代码已提交到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支并推送远端，待 PR 合入 `dev`。P5 代码已提交到 `feature/error-retry-hardening` 分支并推送远端，包含知识点编辑、失败重试、安全硬化与验收回归，待 PR 合入 `dev` 后打 `v0.1.0-m2`。后续功能分支从最新 `dev` 切出。
+P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squash 方式合入 `origin/dev`，合并提交 `2d88186`，CI 通过。P2 后端通过 [PR #5](https://github.com/dinosuar-bro/LearnFlow/pull/5) 合入 `dev`（`a36184b`），前端与文档通过 [PR #6](https://github.com/dinosuar-bro/LearnFlow/pull/6) 合入（`fe65b6e`），并已在 `dev` 打 `v0.1.0-m1` tag。P3 通过 PR #8、#9、#10 按顺序合入 `dev`；P4 通过 PR #11（`learning-content-ui`）、P5 通过 PR #12（`error-retry-hardening`）合入 `dev`。P6 的验收套件与发布分支以 PR 合入 `dev` 后，再执行 `dev → main` 发布合并并打 `v0.1.0` tag。后续功能分支从最新 `dev` 切出。
 
 ## 相关文档
 
@@ -211,6 +219,8 @@ P1 已通过 [PR #2](https://github.com/dinosuar-bro/LearnFlow/pull/2) 以 Squas
 - [P3 实施记录](docs/implementation/p3-transcription.md)
 - [P4 实施记录](docs/implementation/p4-learning-content.md)
 - [P5 实施记录](docs/implementation/p5-editing-hardening.md)
+- [P6 验收清单](docs/acceptance.md)
+- [更新日志](CHANGELOG.md)
 - [三周 MVP 开发计划](docs/developments.md)
 - [软件需求规格说明书](docs/requirements/03-软件需求规格说明书.md)
 - [ER 图与数据模型](docs/requirements/02-ER图.md)

@@ -33,6 +33,13 @@ logs/
 AGENTS.md
 AGENTS.local.md
 
+# AI 编辑器 skill 缓存（Prisma 等 CLI 会在子包里生成 .agents / .claude / .windsurf 与 skills-lock.json）
+# 只写 `**/.agents/**` 这类规则盖不住文件与部分目录名，这里再按任意深度兜一层。
+**/.agents/
+**/.claude/
+**/.windsurf/
+skills-lock.json
+
 # 编辑器与系统文件
 .vscode/*
 !.vscode/extensions.json
