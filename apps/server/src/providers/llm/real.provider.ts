@@ -40,8 +40,32 @@ function fetchFailure(error: unknown): LlmProviderError {
   });
 }
 
-function httpFailure(status: number): LlmProviderError {
-  const message = `LLM 服务返回 ${status}`;
+/** 供应商错误体里可安全回显的短字段，用于区分「余额不足」与「参数非法」。 */
+function readUpstreamReason(body: string): string | null {
+  if (!body.trim()) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    if (isRecord(parsed)) {
+      const message = typeof parsed.message === 'string' ? parsed.message : null;
+      const code = typeof parsed.code === 'number' ? parsed.code : null;
+      if (message) {
+        return code === null ? message.slice(0, 120) : `${code} ${message}`.slice(0, 140);
+      }
+    }
+  } catch {
+    // 非 JSON 错误体按无诊断信息处理，避免把 HTML 页面写进日志。
+  }
+  return null;
+}
+
+function httpFailure(status: number, reason: string | null = null): LlmProviderError {
+  const message = reason ? `LLM 服务返回 ${status}：${reason}` : `LLM 服务返回 ${status}`;
+  if (status === 402) {
+    // 余额不足属于账户问题，重试不会自愈。
+    return new LlmProviderError(message, { kind: 'client', retryable: false, status });
+  }
   if (status === 408) {
     return new LlmProviderError(message, { kind: 'timeout', retryable: true, status });
   }
@@ -103,7 +127,8 @@ function parseCompletion(payload: unknown): unknown {
 }
 
 /**
- * OpenAI 兼容 Chat Completions 适配器（默认 DeepSeek）：`POST {LLM_BASE_URL}/chat/completions`。
+ * OpenAI 兼容 Chat Completions 适配器（SiliconFlow / DeepSeek 均可）：
+ * `POST {LLM_BASE_URL}/chat/completions`。
  *
  * 请求启用 JSON 模式并关闭流式；provider 内不做重试，由抽取 service 决定失败处理。
  */
@@ -128,6 +153,7 @@ export function createOpenAiCompatibleLlmProvider(
         response_format: { type: 'json_object' },
         temperature: request.temperature ?? defaultTemperature,
         stream: false,
+        ...(options.extraBody ? { ...options.extraBody } : {}),
       };
       if (request.maxOutputTokens !== undefined) {
         body.max_tokens = request.maxOutputTokens;
@@ -150,10 +176,14 @@ export function createOpenAiCompatibleLlmProvider(
       }
 
       if (!response.ok) {
+        const reason = await response
+          .text()
+          .then(readUpstreamReason)
+          .catch(() => null);
         if (response.body) {
           await response.body.cancel().catch(() => undefined);
         }
-        throw httpFailure(response.status);
+        throw httpFailure(response.status, reason);
       }
 
       let payload: unknown;

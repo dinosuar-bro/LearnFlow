@@ -24,12 +24,7 @@ export interface LlmProvider {
 }
 
 export type LlmFailureKind =
-  | 'timeout'
-  | 'rate_limited'
-  | 'network'
-  | 'server'
-  | 'client'
-  | 'invalid_response';
+  'timeout' | 'rate_limited' | 'network' | 'server' | 'client' | 'invalid_response';
 
 export interface LlmProviderErrorOptions {
   kind: LlmFailureKind;
@@ -57,6 +52,13 @@ export class LlmProviderError extends Error {
 /** 便于测试注入 fetch；生产默认使用全局 fetch。 */
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
+/** SiliconFlow 独有的结构化输出开关；不是 OpenAI 标准字段。 */
+export interface SiliconFlowExtraBody {
+  /** false 时走非推理模式，省掉思维链的延迟与 token。 */
+  enable_thinking: boolean;
+  reasoning_effort?: 'high' | 'max';
+}
+
 export interface OpenAiCompatibleLlmOptions {
   baseUrl: string;
   apiKey: string;
@@ -64,5 +66,7 @@ export interface OpenAiCompatibleLlmOptions {
   timeoutMs: number;
   /** 请求未显式指定时的默认温度。 */
   temperature?: number;
+  /** 非空时并入请求体；只在 SiliconFlow 这类支持扩展字段的供应商配置。 */
+  extraBody?: SiliconFlowExtraBody;
   fetchImpl?: FetchLike;
 }

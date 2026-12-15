@@ -114,15 +114,32 @@ function parseTranscription(payload: unknown, fallbackLanguage: string): AsrTran
     throw invalid();
   }
 
+  const rawText = typeof payload.text === 'string' ? payload.text : '';
   const segments = parseSegments(payload.segments);
+
+  // 部分供应商（如 SiliconFlow SenseVoiceSmall）不返回分段，但有完整文本。
+  // 此时用全文构造一个全时段分段，让下游不必区分「无分段」场景。
   if (!segments) {
-    throw new AsrProviderError('ASR 返回缺少转写分段', {
-      kind: 'invalid_response',
-      retryable: false,
-    });
+    const text = rawText.trim();
+    if (!text) {
+      throw new AsrProviderError('ASR 返回的转写为空', {
+        kind: 'invalid_response',
+        retryable: false,
+      });
+    }
+
+    const language =
+      typeof payload.language === 'string' && payload.language.trim()
+        ? payload.language.trim()
+        : fallbackLanguage;
+
+    return {
+      text,
+      language,
+      segments: [{ startMs: 0, endMs: 0, text, confidence: null }],
+    };
   }
 
-  const rawText = typeof payload.text === 'string' ? payload.text : '';
   const text = rawText.trim() ? rawText : segments.map((segment) => segment.text).join('\n');
   if (!text.trim()) {
     throw new AsrProviderError('ASR 返回的转写为空', {

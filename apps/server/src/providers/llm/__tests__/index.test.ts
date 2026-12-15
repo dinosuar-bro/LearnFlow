@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { createLlmProvider } from '../index.js';
+import { createLlmProvider, isSiliconFlowBaseUrl } from '../index.js';
+
+describe('isSiliconFlowBaseUrl', () => {
+  it('识别 SiliconFlow 的官方域名', () => {
+    expect(isSiliconFlowBaseUrl('https://api.siliconflow.cn/v1')).toBe(true);
+    expect(isSiliconFlowBaseUrl('https://api.siliconflow.com/v1')).toBe(true);
+  });
+
+  it('其他供应商与非法 URL 返回 false', () => {
+    expect(isSiliconFlowBaseUrl('https://api.deepseek.com')).toBe(false);
+    expect(isSiliconFlowBaseUrl('https://siliconflow.cn.evil.example/v1')).toBe(false);
+    expect(isSiliconFlowBaseUrl('not-a-url')).toBe(false);
+  });
+});
 
 describe('createLlmProvider', () => {
   it('默认 mock 配置返回 mock provider', () => {

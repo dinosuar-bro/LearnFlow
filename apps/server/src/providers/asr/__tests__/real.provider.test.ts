@@ -172,15 +172,32 @@ describe('createOpenAiCompatibleAsrProvider', () => {
     expect(error.retryable).toBe(false);
   });
 
-  it('缺少 segments 不重试', async () => {
+  it('缺少 segments 但有 text 时回退为全时段分段', async () => {
     const provider = createProvider(
       async () => new Response(JSON.stringify({ text: '只有全文' }), { status: 200 }),
+    );
+    const result = await provider.transcribe({
+      filePath: audioPath,
+      language: 'zh-CN',
+    });
+    expect(result.text).toBe('只有全文');
+    expect(result.segments).toHaveLength(1);
+    expect(result.segments[0]).toMatchObject({
+      startMs: 0,
+      endMs: 0,
+      text: '只有全文',
+    });
+  });
+
+  it('缺少 segments 且 text 为空时抛错', async () => {
+    const provider = createProvider(
+      async () => new Response(JSON.stringify({ text: '' }), { status: 200 }),
     );
     const error = await expectProviderError(
       provider.transcribe({ filePath: audioPath, language: 'zh-CN' }),
     );
     expect(error.kind).toBe('invalid_response');
-    expect(error.message).toContain('缺少转写分段');
+    expect(error.message).toContain('转写为空');
   });
 
   it('音频文件不可读时不重试', async () => {
