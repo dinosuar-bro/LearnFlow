@@ -35,6 +35,11 @@ pnpm install
 Copy-Item apps/server/.env.example apps/server/.env
 Copy-Item apps/web/.env.example apps/web/.env
 
+# 生成 Prisma Client 并构建 shared：db:* / dev / test 之外的第一步需要它们，
+# 否则干净克隆执行 db:seed 会报「找不到 src/generated/prisma」或 shared/dist。
+pnpm db:generate
+pnpm build
+
 pnpm db:migrate
 pnpm db:seed
 
