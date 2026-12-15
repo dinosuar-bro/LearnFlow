@@ -4,6 +4,12 @@ dist/
 build/
 *.tsbuildinfo
 
+# Prisma 生成客户端（由 pnpm db:generate 重建）
+apps/server/src/generated/
+
+# 测试临时数据库与残留目录
+apps/server/.tmp-tests/
+
 # 环境变量（模板除外）
 .env
 .env.*
@@ -16,6 +22,9 @@ data/
 *.sqlite
 *.sqlite3
 
+# 发布前备份演练产物（docs/acceptance.md 第 4 节）
+backup/
+
 # 日志
 *.log
 logs/
@@ -24,9 +33,23 @@ logs/
 AGENTS.md
 AGENTS.local.md
 
+# AI 编辑器 skill 缓存（Prisma 等 CLI 会在子包里生成 .agents / .claude / .windsurf 与 skills-lock.json）
+# 只写 `**/.agents/**` 这类规则盖不住文件与部分目录名，这里再按任意深度兜一层。
+**/.agents/
+**/.claude/
+**/.windsurf/
+skills-lock.json
+
 # 编辑器与系统文件
 .vscode/*
 !.vscode/extensions.json
 .idea/
 Thumbs.db
 Desktop.ini
+
+# 一次性脚本与临时产物（验收/冒烟脚本跑完即删，不进仓库）
+scripts/tmp-*
+scripts/smoke-*
+scripts/test-asr*
+*.tmp
+.tmp-chrome-profile*/

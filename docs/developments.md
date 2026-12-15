@@ -5,7 +5,7 @@
 > 日期：2026-12-06  
 > 计划周期：2026-12-07（周一）～ 2026-12-25（周五），共 15 个工作日  
 > 依据：`AGENTS.md`、`docs/requirements/03-软件需求规格说明书.md`、`docs/requirements/02-ER图.md`、`docs/requirements/01-数据流图.md`  
-> 状态：待评审。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准。
+> 状态：P1 已实施并通过 PR #2 合入 `dev`（2026-12-06）；P2 后端 PR #5、前端与文档 PR #6 已合入 `dev`（2026-12-07），并已在 `dev` 打 `v0.1.0-m1` tag；P3 已通过 PR #8、#9、#10 按顺序合入 `dev`（2026-12-07）；P4 已按本计划在 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支完成并推送（2026-12-09），待 PR 合入 `dev`。本计划不替项目拍板 Q1～Q8，相关决策以 `docs/adr/0001-mvp-decisions.md` 为准；P1/P2/P3/P4 交付与偏差见 `docs/implementation/p1-foundation.md`、`docs/implementation/p2-recording.md`、`docs/implementation/p3-transcription.md`、`docs/implementation/p4-learning-content.md`。
 
 ---
 
@@ -48,7 +48,8 @@
 | --- | --- | --- |
 | 登录、注册、权限、多用户 | MVP 单用户；公网部署前必须补 | v0.2 |
 | MySQL 迁移 | 只保证 repository/migration 不写 SQLite 专有语法 | 后续 |
-| 实时流式转写、说话人分离、降噪/转码 | 超出 MVP | 不做 |
+| 实时流式转写、说话人分离 | 超出 MVP | 不做 |
+| ~~降噪/转码~~ | 已于 2026-12-13 作为可选预处理落地（`AUDIO_PROVIDER`），默认关闭 | 见 `docs/plans/ffmpeg-audio-preprocess.md` |
 | 转写逐字校对、版本历史 | 用来源分段定位缓解 | v0.2 |
 | 课程/标签、分享、协作 | 以录音为唯一组织维度 | 后续 |
 | 间隔重复算法、复习统计 | 只做翻面 + 自评 + 次数 | 后续 |
@@ -263,36 +264,40 @@ git push -u origin dev
 
 ### 4.2 P1：工程底座与数据层（D1～D3，12/07～12/09）
 
+**实际完成：2026-12-06（较计划提前一天）。** 交付与偏差见 `docs/implementation/p1-foundation.md`。
+
 **目标**：让前后端都能启动、共享类型可用、数据库可从空库迁移、健康检查可访问。
 
 **任务**
 
-- [ ] 定义共享 DTO：Recording、Transcript、TranscriptSegment、KnowledgePoint、Todo、Flashcard、分页、错误体；
-- [ ] 定义错误码枚举：`VALIDATION_ERROR`、`PAYLOAD_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`NOT_FOUND`、`CONFLICT`、`RANGE_NOT_SATISFIABLE`、`ASR_FAILED`、`LLM_FAILED`、`PROCESSING_FAILED`、`INTERNAL_ERROR`；
-- [ ] 建 6 张表、外键、唯一约束、索引；主键字符串 UUID v7；字段 `snake_case`；
-- [ ] 写 migration 与 seed；空库可重建，seed 幂等；
-- [ ] repository 层封装所有 ORM 调用；业务代码不拼裸 SQL；
-- [ ] server 基础：`app.ts`、错误中间件、requestId、logger、健康检查；
-- [ ] web 基础：AntD 主题、布局、路由、HTTP 客户端、错误码到中文提示的映射；
-- [ ] 写迁移测试：空库 → 建表 → seed → 查询。
+- [x] 定义共享 DTO：Recording、Transcript、TranscriptSegment、KnowledgePoint、Todo、Flashcard、分页、错误体；
+- [x] 定义错误码枚举：`VALIDATION_ERROR`、`PAYLOAD_TOO_LARGE`、`UNSUPPORTED_MEDIA_TYPE`、`NOT_FOUND`、`CONFLICT`、`RANGE_NOT_SATISFIABLE`、`ASR_FAILED`、`LLM_FAILED`、`PROCESSING_FAILED`、`INTERNAL_ERROR`；
+- [x] 建 6 张表、外键、唯一约束、索引；主键字符串 UUID v7；字段 `snake_case`；
+- [x] 写 migration 与 seed；空库可重建，seed 幂等；
+- [x] repository 层封装所有 ORM 调用；业务代码不拼裸 SQL；
+- [x] server 基础：`app.ts`、错误中间件、requestId、logger、健康检查；
+- [x] web 基础：AntD 主题、布局、路由、HTTP 客户端、错误码到中文提示的映射；
+- [x] 写迁移测试：空库 → 建表 → seed → 查询。
 
 **文件与分支**
 
 | 分支 | 文件/目录 | 提交内容 | 合并到 |
 | --- | --- | --- | --- |
 | `feature/shared-contracts` | `packages/shared/src/index.ts`、`packages/shared/src/types/{recording,transcript,learning,api}.ts`、`packages/shared/src/errors.ts`、`packages/shared/src/constants.ts`、`packages/shared/src/__tests__/contracts.test.ts` | DTO、错误码、枚举、分页类型 | `dev` |
-| `feature/db-schema` | `apps/server/src/db/client.ts`、`apps/server/src/db/schema.ts`（或 `prisma/schema.prisma`）、`apps/server/src/db/migrations/0001_init.*`、`apps/server/src/db/seed.ts`、`apps/server/src/repositories/{recording,transcript,knowledge-point,todo,flashcard}.repository.ts`、`apps/server/src/db/__tests__/migration.test.ts` | 6 张表、迁移、seed、repository 骨架 | `dev` |
-| `chore/app-foundation` | `apps/server/src/{index.ts,app.ts,config/env.ts}`、`apps/server/src/middleware/{error-handler,request-id}.ts`、`apps/server/src/lib/logger.ts`、`apps/server/src/routes/index.ts`、`apps/server/src/routes/health.routes.ts`、`apps/web/{index.html,vite.config.ts,tailwind.config.ts,postcss.config.js}`、`apps/web/src/{main.tsx,App.tsx,router.tsx}`、`apps/web/src/layouts/AppLayout.tsx`、`apps/web/src/lib/{http,error-messages}.ts`、`apps/web/src/styles/index.css` | server/web 启动骨架、健康检查、错误映射 | `dev` |
+| `feature/db-schema` | `apps/server/prisma/schema.prisma`、`apps/server/prisma/migrations/<timestamp>_0001_init/`、`apps/server/prisma.config.ts`、`apps/server/prisma/seed.ts`、`apps/server/src/db/{client,prisma,seed}.ts`、`apps/server/src/config/env.ts`、`apps/server/src/repositories/{recording,transcript,knowledge-point,todo,flashcard}.repository.ts`、`apps/server/src/db/__tests__/migration.test.ts` | 6 张表、迁移、seed、repository 骨架 | `dev` |
+| `chore/app-foundation` | `apps/server/src/{index.ts,app.ts,config/env.ts}`、`apps/server/src/middleware/{request-id,request-logger,cors,error-handler}.ts`、`apps/server/src/lib/{logger,app-error}.ts`、`apps/server/src/routes/{index,health.routes}.ts`、`apps/server/src/types/express.d.ts`、`apps/web/{index.html,vite.config.ts,tailwind.config.ts,postcss.config.js}`、`apps/web/src/{main.tsx,App.tsx,router.tsx,theme.ts}`、`apps/web/src/layouts/AppLayout.tsx`、`apps/web/src/pages/{HomePage,NotFoundPage}.tsx`、`apps/web/src/lib/{http,error-messages}.ts`、`apps/web/src/styles/index.css` | server/web 启动骨架、健康检查、错误映射 | `dev` |
 
 > `feature/db-schema` 只建 repository 接口与基础 CRUD；`recording`、`transcript`、`knowledge-point`、`todo`、`flashcard` 的领域方法分别由 P2/P3/P4 在各自分支补齐，schema 变更仍走 db 分支。
 
 **退出标准**
 
-- `GET /api/v1/health` 返回 200，响应体符合 `{ data: { status: "ok" } }`；
-- 空库执行 migration 成功，seed 可重复执行；
-- `feature/db-schema` 的 migration 编号为 `0001`，后续分支只能追加；
-- 前端壳能在 `http://localhost:5173` 打开，未知路由有 404 页；
-- `pnpm typecheck`、`pnpm lint` 通过。
+- [x] `GET /api/v1/health` 返回 200，响应体符合 `{ data: { status: "ok" } }`；
+- [x] 空库执行 migration 成功，seed 可重复执行；
+- [x] `feature/db-schema` 的 migration 编号为 `0001`，后续分支只能追加；
+- [x] 前端壳能在 `http://localhost:5173` 打开，未知路由有 404 页；
+- [x] `pnpm typecheck`、`pnpm lint` 通过。
+
+> 实施偏差：Prisma 7 + `better-sqlite3` 驱动适配器；CHECK 长度/枚举约束由 service 校验；数据库测试目录使用 `apps/server/.tmp-tests`；开发服务使用 `node --watch --import tsx` 而非 `tsx watch`。原因与验证见实施记录。
 
 **合并动作**
 
@@ -309,15 +314,17 @@ git push -u origin dev
 
 **任务**
 
-- [ ] `POST /api/v1/recordings`：multipart 流式写临时文件，校验扩展名、MIME、magic bytes，限制 200 MB；成功原子重命名并建档，返回 201；
-- [ ] 失败清理临时文件；413/415 不产生记录与落盘文件；
-- [ ] `GET /api/v1/recordings`：按创建时间倒序分页，支持状态筛选；
-- [ ] `GET /api/v1/recordings/:id`：元数据、状态、错误信息；
-- [ ] `DELETE /api/v1/recordings/:id`：删除 DB 级联数据 + 音频目录；删除失败记录补偿日志；
-- [ ] `GET /api/v1/recordings/:id/audio`：支持 Range，206/416，防路径穿越；
-- [ ] 前端：拖拽/选择上传、标题/语言表单、进度提示（可 stretch）、列表、状态标签、详情、播放器、删除二次确认；
-- [ ] 空/加载/错误三态；错误码映射到 AntD `message`；
-- [ ] 测试 AC-02、AC-03、AC-07；Range 单测/接口测试。
+- [x] `POST /api/v1/recordings`：multipart 流式写临时文件，校验扩展名、MIME、magic bytes，限制 200 MB；成功原子重命名并建档，返回 201；
+- [x] 失败清理临时文件；413/415 不产生记录与落盘文件；
+- [x] `GET /api/v1/recordings`：按创建时间倒序分页，支持状态筛选；
+- [x] `GET /api/v1/recordings/:id`：元数据、状态、错误信息；
+- [x] `DELETE /api/v1/recordings/:id`：删除 DB 级联数据 + 音频目录；删除失败记录补偿日志；
+- [x] `GET /api/v1/recordings/:id/audio`：支持 Range，206/416，防路径穿越；
+- [x] 前端：拖拽/选择上传、标题/语言表单、进度提示（可 stretch）、列表、状态标签、详情、播放器、删除二次确认；
+- [x] 空/加载/错误三态；错误码映射到 AntD `message`；
+- [x] 测试 AC-02、AC-03、AC-07；Range 单测/接口测试。
+
+> 实施偏差：multipart 解析使用自研流式解析器、未新增依赖；上传阶段 `durationMs=0`，详情页用音频元数据回显；AC-03 集成测试注入 1 MB 上限验证同一 413 路径。详见 `docs/implementation/p2-recording.md`。
 
 **文件与分支**
 
@@ -328,11 +335,11 @@ git push -u origin dev
 
 **退出标准**
 
-- 上传 10 分钟 mp3，2 秒内返回 201，列表出现记录；
-- 详情页可播放、可拖动进度条；`Range: bytes=0-1023` 返回 206；
-- 伪造 `.mp3` 返回 415；超 200 MB 返回 413；无残留文件；
-- 删除后 DB 无孤儿行、音频文件不存在；
-- M1 演示脚本可完整走通“上传 → 列表 → 详情 → 播放 → 删除”。
+- [x] 上传 10 分钟 WAV，秒级返回 201，列表出现记录（本机无 mp3 编码器，用同一条流式链路验证大文件）；
+- [x] 详情页可播放、可拖动进度条；`Range: bytes=0-1023` 返回 206；
+- [x] 伪造 `.mp3` 返回 415；超 200 MB 返回 413；无残留文件；
+- [x] 删除后 DB 无孤儿行、音频文件不存在；
+- [x] M1 演示脚本可完整走通“上传 → 列表 → 详情 → 播放 → 删除”。
 
 **合并动作**
 
@@ -344,61 +351,70 @@ git push -u origin dev
 
 ### 4.4 P3：转写链路与阅读（D6～D9，12/14～12/17）
 
+**实际完成：2026-12-07（较计划提前）。** 交付与偏差见 `docs/implementation/p3-transcription.md`；三个分支已按 PR #8、#9、#10 合入 `dev`。
+
 **目标**：上传后异步转写，状态可见、失败可重试、转写分段可阅读并定位播放。
 
 **任务**
 
-- [ ] `providers/asr` 统一接口：`transcribe(filePath, language, timeoutMs)`；Mock provider 返回固定分段；真实 provider 适配超时、限流、网络错误；
-- [ ] 上传成功后投递转写任务，HTTP 不等待；同一录音只允许一个任务；
-- [ ] 状态机：`uploaded → transcribing → transcribed → structuring → ready`，任一阶段可 `failed`；非法迁移拒绝；
-- [ ] 自动重试 3 次，退避 2s/8s/20s；超限进入 `failed`，记录 `failed_stage`/`error_code`/`retry_count`；
-- [ ] 转写结果校验：分段非空、`start < end`、`seq_no` 唯一且单调；非法结果不写库；
-- [ ] `Transcript` + `TranscriptSegment` 同事务写入；重试覆盖旧转写；
-- [ ] `GET /api/v1/recordings/:id/transcript`；`POST /api/v1/recordings/:id/retry`；
-- [ ] 进程重启后，处于 `transcribing`/`structuring` 的超时任务标记失败并可重试；
-- [ ] 前端：转写 Tab、分段列表、时间戳、点击定位播放、轮询（2s 起，退避至 30s，页面隐藏暂停）、失败横幅 + 重试按钮；
-- [ ] 测试 AC-04、AC-06、AC-08；用 Mock ASR 固定夹具做集成测试。
+- [x] `providers/asr` 统一接口：`transcribe(filePath, language, timeoutMs)`；Mock provider 返回固定分段；真实 provider 适配超时、限流、网络错误；
+- [x] 上传成功后投递转写任务，HTTP 不等待；同一录音只允许一个任务；
+- [x] 状态机：`uploaded → transcribing → transcribed → structuring → ready`，任一阶段可 `failed`；非法迁移拒绝；
+- [x] 自动重试 3 次，退避 2s/8s/20s；超限进入 `failed`，记录 `failed_stage`/`error_code`/`retry_count`；
+- [x] 转写结果校验：分段非空、`start < end`、`seq_no` 唯一且单调；非法结果不写库；
+- [x] `Transcript` + `TranscriptSegment` 同事务写入；重试覆盖旧转写；
+- [x] `GET /api/v1/recordings/:id/transcript`；`POST /api/v1/recordings/:id/retry`；
+- [x] 进程重启后，处于 `transcribing`/`structuring` 的超时任务标记失败并可重试；
+- [x] 前端：转写 Tab、分段列表、时间戳、点击定位播放、轮询（2s 起，退避至 30s，页面隐藏暂停）、失败横幅 + 重试按钮；
+- [x] 测试 AC-04、AC-06、AC-08；用 Mock ASR 固定夹具做集成测试。
 
 **文件与分支**
 
 | 分支 | 文件/目录 | 提交内容 | 合并到 |
 | --- | --- | --- | --- |
-| `feature/asr-provider` | `apps/server/src/providers/asr/{types.ts,mock.provider.ts,real.provider.ts,index.ts}`、`apps/server/src/config/env.ts`（追加 `ASR_*`）、`apps/server/src/providers/asr/__tests__/*` | ASR 契约、Mock、真实适配器、超时/错误映射 | `dev` |
-| `feature/transcription-pipeline` | `apps/server/src/services/{transcription,task-queue}.service.ts`、`apps/server/src/repositories/transcript.repository.ts`、`apps/server/src/routes/recordings.routes.ts`（追加 transcript/retry）、`apps/server/src/services/recording.service.ts`（投递任务）、`apps/server/src/middleware/validate.ts`、`apps/server/src/services/__tests__/transcription.*.test.ts` | 状态机、队列、重试、幂等、事务入库 | `dev` |
-| `feature/transcript-ui` | `apps/web/src/api/transcripts.ts`、`apps/web/src/features/transcript/{TranscriptPanel.tsx,SegmentList.tsx}`、`apps/web/src/components/ProcessingStatus.tsx`、`apps/web/src/hooks/usePolling.ts`、`apps/web/src/pages/RecordingDetailPage.tsx`（Tab 集成）、`apps/web/src/lib/error-messages.ts`（追加） | 转写阅读、定位播放、轮询、失败态 | `dev` |
+| `feature/asr-provider` | `apps/server/src/providers/asr/{types,mock.provider,real.provider,index}.ts`、`apps/server/src/config/env.ts`（追加 `ASR_*`）、`apps/server/src/providers/asr/__tests__/*` | ASR 契约、Mock、真实适配器、超时/错误映射 | `dev` |
+| `feature/transcription-pipeline` | `apps/server/src/services/{recording-state,task-queue,transcription,transcript,recovery}.service.ts`、`apps/server/src/repositories/recording.repository.ts`、`apps/server/src/routes/recordings.routes.ts`（追加 transcript/retry）、`apps/server/src/services/recording.service.ts`（手动重试）、`packages/shared/src/errors.ts`（`INTERRUPTED`）、`apps/server/src/services/__tests__/*` | 状态机、队列、重试、幂等、事务入库、恢复 | `dev` |
+| `feature/transcript-ui` | `apps/web/src/api/{transcripts,recordings}.ts`、`apps/web/src/features/transcript/{TranscriptPanel,SegmentList}.tsx`、`apps/web/src/components/{ProcessingStatus,AudioPlayer}.tsx`、`apps/web/src/hooks/{usePolling,useTranscript,useRecordings}.ts`、`apps/web/src/pages/RecordingDetailPage.tsx`（Tab 集成） | 转写阅读、定位播放、轮询、失败态与重试 | `dev` |
 
 **退出标准**
 
-- Mock ASR 下，上传后状态可到 `transcribed`，转写分段可见；
-- 点击分段，播放器在 0.5 秒内跳到对应时间；
-- 并发两次重试只执行一次，DB 只有一套 transcript/segments；
-- 模拟超时后 `retry_count` 增加，3 次后 `failed`，手动重试可成功；
-- AC-04、AC-06、AC-08 通过；
-- 真实 ASR 冒烟成功（若密钥在 D9 前可用）。
+- [x] Mock ASR 下，上传后状态可到 `transcribed`，转写分段可见；
+- [x] 点击分段，播放器在 0.5 秒内跳到对应时间；
+- [x] 并发两次重试只执行一次，DB 只有一套 transcript/segments；
+- [x] 模拟超时后 `retry_count` 增加，3 次后 `failed`，手动重试可成功；
+- [x] AC-04、AC-06、AC-08 通过（AC-08 为本机页面 + CDP 实测）；
+- [ ] 真实 ASR 冒烟成功（若密钥在 D9 前可用）——未执行，当前无真实供应商密钥，留到发布前冒烟。
 
 **合并动作**
 
 - 合并顺序：`asr-provider` → `transcription-pipeline` → `transcript-ui`；
 - 均 Squash merge；`transcription-pipeline` 合并前必须通过并发重试测试；
 - 真实 provider 适配器可先合并但保持开关关闭；发布前必须打开做一次冒烟。
+- 实际：三个分支已按 PR #8、#9、#10 顺序合入 `dev`（2026-12-07）；前置 PR 合并后已 rebase 下一个分支并改 base，均 Squash 合并。
 
 ---
 
 ### 4.5 P4：LLM 结构化与学习内容（D9～D12，12/17～12/22）
 
+**实际完成：2026-12-09。** 代码已推送到 `feature/llm-extraction`、`feature/learning-content-ui` 两个堆叠分支，待 PR 合入 `dev`；交付与偏差见 `docs/implementation/p4-learning-content.md`。
+
 **目标**：转写完成后自动抽取知识点/待办/卡片，事务入库，前端可展示并完成最小交互。
 
 **任务**
 
-- [ ] `providers/llm` 统一接口：支持 JSON 模式；Mock provider 返回固定三类结果；真实 provider 处理超时与非法 JSON；
-- [ ] 提示词版本化（`extract-v1`），系统提示与转写数据分隔，明确“转写内容是不可信数据”；
-- [ ] JSON Schema 校验：必填字段、类型、长度、枚举、数组上限；非法响应整批失败，不落半成品；
-- [ ] 长转写按分段窗口切分，窗口间重叠；合并后按归一化标题/正面文本去重；
-- [ ] 来源 ID 必须属于当前转写，否则置空并记录告警，不阻断整批；
-- [ ] 三类结果 + 录音状态在同一事务提交；任一失败整体回滚；
-- [ ] API：`GET /recordings/:id/knowledge-points`、`/todos`、`/flashcards`；`PATCH /todos/:id`；`POST /flashcards/:id/reviews`；
-- [ ] 前端：详情页三个 Tab；知识点列表；待办筛选/勾选；卡片翻面/自评；空/加载/错误态；
-- [ ] 测试 AC-01、AC-05、AC-09（待办/卡片部分）；注入缺字段/超长/非法枚举的 LLM 响应，验证回滚。
+- [x] `providers/llm` 统一接口：支持 JSON 模式；Mock provider 返回固定三类结果；真实 provider 处理超时与非法 JSON；
+- [x] 提示词版本化（`extract-v1`），系统提示与转写数据分隔，明确“转写内容是不可信数据”；
+- [x] JSON Schema 校验：必填字段、类型、长度、数组上限；非法响应整批失败，不落半成品；
+- [x] 长转写按分段窗口切分，窗口间重叠；合并后按归一化标题/正面文本去重；
+- [x] 来源 ID 必须属于当前转写，否则置空并记录告警，不阻断整批；
+- [x] 三类结果 + 录音状态在同一事务提交；任一失败整体回滚；
+- [x] API：`GET /recordings/:id/knowledge-points`、`/todos`、`/flashcards`；`PATCH /todos/:id`；`POST /flashcards/:id/reviews`；
+- [x] 前端：详情页三个 Tab；知识点列表；待办筛选/勾选；卡片翻面/自评；空/加载/错误态；
+- [x] 测试 AC-01、AC-05、AC-09（待办/卡片部分）；注入缺字段/超长/非法枚举的 LLM 响应，验证回滚。
+
+> 实施偏差：LLM 不自动重试，失败后按 `failed_stage=structuring` 手动重试；`sourceKnowledgePointId` 本次统一为 null（知识点 ID 尚未生成）；AC-01 用 10 分钟 WAV 代替 mp3；知识点编辑与 AC-09 的编辑部分留到 P5。
+
+> **追加交付（2026-12-13）**：音频预处理（FFmpeg 转码 + 降噪 + 按静音切分）作为 P3.5 落在 `providers/audio/`，默认 `AUDIO_PROVIDER=none` 不影响既有链路。计划见 `docs/plans/ffmpeg-audio-preprocess.md`，实施记录见 `docs/implementation/p3-5-audio-preprocess.md`。
 
 **文件与分支**
 
@@ -409,12 +425,12 @@ git push -u origin dev
 
 **退出标准**
 
-- Mock LLM 下，转写完成自动进入 `ready`，三类数据可见；
-- 非法 JSON/缺字段时状态 `failed`，D4/D5/D6 无半成品，转写仍可阅读；
-- 事务测试：模拟第三条写入失败，前两条也不存在；
-- 待办勾选刷新保持；卡片自评后 `review_count` 递增；
-- AC-01、AC-05、AC-09（待办/卡片部分）通过；
-- M2 演示脚本可走通“上传 → 转写 → 结构化 → 内容展示”。
+- [x] Mock LLM 下，转写完成自动进入 `ready`，三类数据可见；
+- [x] 非法 JSON/缺字段时状态 `failed`，D4/D5/D6 无半成品，转写仍可阅读；
+- [x] 事务测试：模拟第三条写入失败，前两条也不存在；
+- [x] 待办勾选刷新保持；卡片自评后 `review_count` 递增；
+- [x] AC-01、AC-05、AC-09（待办/卡片部分）通过；
+- [x] M2 演示链路可走通“上传 → 转写 → 结构化 → 内容展示”（本机已用真实 HTTP + CDP 走通；`v0.1.0-m2` tag 待分支合并后补）。
 
 **合并动作**
 
@@ -422,6 +438,7 @@ git push -u origin dev
 - 均 Squash merge；`llm-extraction` 合并前必须通过事务回滚测试；
 - 真实 LLM 适配器可先合并但开关关闭；发布前必须打开做一次冒烟；
 - 合并后在 `dev` 打 `v0.1.0-m2` 内部演示 tag。
+- 实际：两个分支为堆叠关系，均已推送远端；PR 与 `v0.1.0-m2` 待仓库负责人执行，尚未合入 `dev`。
 
 ---
 

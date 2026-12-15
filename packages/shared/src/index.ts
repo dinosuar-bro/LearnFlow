@@ -1,4 +1,6 @@
-/**
- * 共享契约入口。DTO、错误码与枚举由 P1 的 feature/shared-contracts 填充。
- */
-export {};
+export * from './constants.js';
+export * from './errors.js';
+export * from './types/api.js';
+export * from './types/recording.js';
+export * from './types/transcript.js';
+export * from './types/learning.js';
