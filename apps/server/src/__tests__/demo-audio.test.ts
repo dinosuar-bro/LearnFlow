@@ -74,6 +74,35 @@ describe('seed 演示音频', () => {
     expect(todos.body.data).toHaveLength(2);
     expect(flashcards.body.data).toHaveLength(2);
   });
+
+  it('旧库遗留的占位 file_path 会被 seed 修正为可播放音频', async () => {
+    // 模拟 P1～P5 遗留：记录指向不存在的 demo/seed-not-audio.mp3
+    await context.db.recording.update({
+      where: { id: DEMO_RECORDING_ID },
+      data: {
+        filePath: 'demo/seed-not-audio.mp3',
+        fileSizeBytes: 1024,
+        mimeType: 'audio/mpeg',
+        originalFilename: 'demo-lecture.mp3',
+      },
+    });
+    await request(context.app).get(`/api/v1/recordings/${DEMO_RECORDING_ID}/audio`).expect(404);
+
+    const repaired = await seedDatabase(context.db, { uploadDir: context.uploadDir });
+    expect(repaired).toMatchObject({ seeded: false, repairedAudio: true });
+
+    const detail = await request(context.app)
+      .get(`/api/v1/recordings/${DEMO_RECORDING_ID}`)
+      .expect(200);
+    expect(detail.body.data).toMatchObject({ mimeType: 'audio/wav', durationMs: 52_000 });
+
+    await request(context.app).get(`/api/v1/recordings/${DEMO_RECORDING_ID}/audio`).expect(200);
+
+    // 修正后再次 seed 不再重复写入
+    const stable = await seedDatabase(context.db, { uploadDir: context.uploadDir });
+    expect(stable).toEqual({ seeded: false, recordingId: DEMO_RECORDING_ID });
+    expect(await context.db.recording.count()).toBe(1);
+  });
 });
 
 describe('演示音频生成器', () => {

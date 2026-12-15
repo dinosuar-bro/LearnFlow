@@ -14,6 +14,8 @@ export const DEMO_RECORDING_ID = '01900000-0000-7000-8000-000000000001';
 const DEMO_TRANSCRIPT_ID = '01900000-0000-7000-8000-000000000002';
 /** 演示音频与真实上传一样落在 `recordings/<id>/` 下，播放与删除逻辑无需特判。 */
 const DEMO_AUDIO_PATH = `recordings/${DEMO_RECORDING_ID}/original.wav`;
+const DEMO_AUDIO_FILENAME = 'demo-lecture.wav';
+const DEMO_AUDIO_MIME_TYPE = 'audio/wav';
 const DEMO_SEGMENTS = [
   {
     id: '01900000-0000-7000-8000-000000000011',
@@ -53,6 +55,8 @@ const DEMO_FLASHCARD_IDS = [
 export interface SeedResult {
   seeded: boolean;
   recordingId: string;
+  /** 旧库中的演示记录缺少可播放音频时会被就地修正，便于命令输出提示。 */
+  repairedAudio?: boolean;
 }
 
 export interface SeedOptions {
@@ -80,6 +84,22 @@ export async function seedDatabase(
 
   const existing = await createRecordingRepository(db).findById(DEMO_RECORDING_ID);
   if (existing) {
+    // 旧版本 seed 把 file_path 指向不存在的占位文件（demo/seed-not-audio.mp3），
+    // 仅补文件不改记录时播放仍会 404，因此这里同步修正存量行。
+    if (
+      existing.filePath !== audio.relativePath ||
+      existing.mimeType !== DEMO_AUDIO_MIME_TYPE ||
+      existing.fileSizeBytes !== audio.sizeBytes
+    ) {
+      await createRecordingRepository(db).updateAudioSource(DEMO_RECORDING_ID, {
+        filePath: audio.relativePath,
+        fileSizeBytes: audio.sizeBytes,
+        mimeType: DEMO_AUDIO_MIME_TYPE,
+        originalFilename: DEMO_AUDIO_FILENAME,
+        durationMs: lastSegment.endMs,
+      });
+      return { seeded: false, recordingId: DEMO_RECORDING_ID, repairedAudio: true };
+    }
     return { seeded: false, recordingId: DEMO_RECORDING_ID };
   }
 
@@ -93,10 +113,10 @@ export async function seedDatabase(
     await recordingRepository.create({
       id: DEMO_RECORDING_ID,
       title: '[演示] 操作系统：进程与线程',
-      originalFilename: 'demo-lecture.wav',
+      originalFilename: DEMO_AUDIO_FILENAME,
       filePath: audio.relativePath,
       fileSizeBytes: audio.sizeBytes,
-      mimeType: 'audio/wav',
+      mimeType: DEMO_AUDIO_MIME_TYPE,
       durationMs: lastSegment.endMs,
       language: 'zh-CN',
       status: 'ready',
