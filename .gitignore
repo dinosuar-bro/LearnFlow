@@ -53,3 +53,7 @@ scripts/smoke-*
 scripts/test-asr*
 *.tmp
 .tmp-chrome-profile*/
+
+# 需求文档产物（含个人信息，不入库）
+docs/requirements/*.docx
+docs/requirements/*.pdf
