@@ -105,6 +105,41 @@ describe('createOpenAiCompatibleLlmProvider', () => {
     expect(body.max_tokens).toBe(2_000);
   });
 
+  it('配置 extraBody 时把 SiliconFlow 扩展字段并入请求体', async () => {
+    let capturedInit: RequestInit | undefined;
+    const provider = createOpenAiCompatibleLlmProvider({
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      apiKey: API_KEY,
+      model: 'deepseek-ai/DeepSeek-V4-Flash',
+      timeoutMs: 5_000,
+      extraBody: { enable_thinking: false },
+      fetchImpl: async (_url, init) => {
+        capturedInit = init;
+        return jsonResponse({ ok: true });
+      },
+    });
+
+    await provider.completeJson({ systemPrompt: 's', userPrompt: 'u' });
+
+    const body = JSON.parse(String(capturedInit?.body)) as Record<string, unknown>;
+    expect(body.enable_thinking).toBe(false);
+    expect(body.reasoning_effort).toBeUndefined();
+  });
+
+  it('未配置 extraBody 时不发送供应商扩展字段', async () => {
+    let capturedInit: RequestInit | undefined;
+    const provider = createProvider(async (_url, init) => {
+      capturedInit = init;
+      return jsonResponse({ ok: true });
+    });
+
+    await provider.completeJson({ systemPrompt: 's', userPrompt: 'u' });
+
+    const body = JSON.parse(String(capturedInit?.body)) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('enable_thinking');
+    expect(body).not.toHaveProperty('reasoning_effort');
+  });
+
   it('网络异常标记为可重试', async () => {
     const provider = createProvider(async () => {
       throw new TypeError('fetch failed');
@@ -149,6 +184,46 @@ describe('createOpenAiCompatibleLlmProvider', () => {
     expect(error.retryable).toBe(false);
     expect(error.status).toBe(401);
     expect(error.message).not.toContain(API_KEY);
+  });
+
+  it('402 余额不足不可重试，并把供应商原因带进消息', async () => {
+    const provider = createProvider(
+      async () =>
+        new Response(
+          JSON.stringify({ code: 30001, message: 'Sorry, your account balance is insufficient' }),
+          { status: 402 },
+        ),
+    );
+    const error = await expectProviderError(
+      provider.completeJson({ systemPrompt: 's', userPrompt: 'u' }),
+    );
+    expect(error.kind).toBe('client');
+    expect(error.retryable).toBe(false);
+    expect(error.status).toBe(402);
+    expect(error.message).toContain('30001');
+    expect(error.message).toContain('balance is insufficient');
+  });
+
+  it('非 JSON 错误体不把原文写进消息', async () => {
+    const provider = createProvider(
+      async () => new Response('<html>gateway error</html>', { status: 502 }),
+    );
+    const error = await expectProviderError(
+      provider.completeJson({ systemPrompt: 's', userPrompt: 'u' }),
+    );
+    expect(error.retryable).toBe(true);
+    expect(error.message).toBe('LLM 服务返回 502');
+  });
+
+  it('供应商原因截断到 140 字以内', async () => {
+    const noisy = 'x'.repeat(500);
+    const provider = createProvider(
+      async () => new Response(JSON.stringify({ code: 20015, message: noisy }), { status: 400 }),
+    );
+    const error = await expectProviderError(
+      provider.completeJson({ systemPrompt: 's', userPrompt: 'u' }),
+    );
+    expect(error.message.length).toBeLessThanOrEqual('LLM 服务返回 400：'.length + 140);
   });
 
   it('响应体不是合法 JSON 时不重试', async () => {

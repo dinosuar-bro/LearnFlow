@@ -58,6 +58,105 @@ pnpm dev
 
 > `pnpm db:seed` 写入的演示录音自带一条 52 秒的占位 WAV（seed 时生成，不进仓库），用于验证详情页播放与分段定位；真实 ASR/LLM 结果需要用你自己的音频上传。
 
+## 模型服务与 API 配置
+
+> **重要：本项目不提供、也不代购任何模型服务。**
+> 语音转写（ASR）和内容整理（LLM）都通过 OpenAI 兼容协议调用**你自己的第三方账号**，费用、额度、数据合规由你自己的账号承担。
+> 仓库里没有任何内置密钥，未配置时会使用 Mock（返回固定夹具），功能链路可跑通，但不会产生真实内容。
+
+### 默认行为
+
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `ASR_PROVIDER` | `mock` | `mock` 用固定转写夹具；`openai-compatible` 才真实调用 |
+| `LLM_PROVIDER` | `mock` | `mock` 用固定结构化结果；`openai-compatible` 才真实调用 |
+| `AUDIO_PROVIDER` | `none` | 审计音频预处理；`local-ffmpeg` 才转码/降噪/切分 |
+
+**只想先看界面**：保持三个都填 `mock`，按快速开始跑即可，不需要任何密钥。
+
+### 配置真实 ASR
+
+任何兼容 `POST {ASR_BASE_URL}/audio/transcriptions`（multipart，`response_format=verbose_json`）的服务都能用。
+
+```dotenv
+ASR_PROVIDER=openai-compatible
+ASR_BASE_URL=https://你的服务商地址/v1
+ASR_API_KEY=你的密钥
+ASR_MODEL=你的语音模型名
+ASR_TIMEOUT_MS=600000
+```
+
+说明：
+
+- 服务会带上 `file`、`model`、`language`、`response_format=verbose_json` 四个字段；
+- 返回里**有 `segments`** 时按分段入库，用于「点击时间戳定位播放」；
+- 返回里**只有 `text` 没有 `segments`**（部分语音模型如此）时，会退化成单条全时段分段——转写文本可用，但分段定位失效；
+- 408/429/5xx 会自动重试（上限 3 次），其余 4xx 视为请求本身有问题、不重试。
+
+### 配置真实 LLM
+
+任何兼容 `POST {LLM_BASE_URL}/chat/completions`（`response_format: json_object`）的服务都能用。
+
+```dotenv
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://你的服务商地址/v1
+LLM_API_KEY=你的密钥
+LLM_MODEL=你的对话模型名
+LLM_TIMEOUT_MS=120000
+```
+
+说明：
+
+- 提示词要求模型**直接返回 JSON 对象**；输出会经过 JSON Schema 校验，缺字段或多余文本一律判为失败，可在界面点「重试整理」；
+- 模型必须支持 `response_format: { type: "json_object" }`，否则会持续失败；
+- 默认温度 0.2，追求稳定而非多样性；
+- **SiliconFlow 专属**：另有两个可选变量（`LLM_THINKING_ENABLED`、`LLM_REASONING_EFFORT`）。只有当 `LLM_BASE_URL` 域名属于 SiliconFlow 时才会下发这两个扩展字段，其他供应商不会被塞入未知参数；结构化抽取建议保持 `LLM_THINKING_ENABLED=false` 以降低延迟与 token 消耗。
+
+### 以 DeepSeek 为例
+
+```dotenv
+ASR_PROVIDER=mock          # DeepSeek 暂不提供语音转写，ASR 用 Mock 或另配其他服务
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://api.deepseek.com
+LLM_API_KEY=sk-你的密钥
+LLM_MODEL=deepseek-chat
+```
+
+### 以 SiliconFlow 为例
+
+```dotenv
+ASR_PROVIDER=openai-compatible
+ASR_BASE_URL=https://api.siliconflow.cn/v1
+ASR_API_KEY=你的密钥
+ASR_MODEL=FunAudioLLM/SenseVoiceSmall
+
+LLM_PROVIDER=openai-compatible
+LLM_BASE_URL=https://api.siliconflow.cn/v1
+LLM_API_KEY=你的密钥
+LLM_MODEL=deepseek-ai/DeepSeek-V4-Flash
+LLM_THINKING_ENABLED=false
+```
+
+> 模型名以上述平台当期可用的清单为准，本文只演示字段位置。SiliconFlow 的 SenseVoiceSmall 只返回全文、不返回分段，因此转写能出文本但分段定位不可用。
+
+### 配置检查清单
+
+- [ ] `.env` 没有被提交（`.gitignore` 已忽略，只提交 `.env.example`）；
+- [ ] 改完 `.env` 后重启 `pnpm dev`（后端只在启动时读取）；
+- [ ] `ASR_PROVIDER` / `LLM_PROVIDER` 改成 `openai-compatible` 时，`*_BASE_URL` / `*_API_KEY` / `*_MODEL` 三项必须都非空，否则启动直接报错（不会静默退化）；
+- [ ] 上传一条真人讲解的音频，等状态变「已完成」，知识点与卡片有真实内容，即说明两个 provider 都通了；
+- [ ] 密钥只放在 `apps/server/.env`，不会进入前端 bundle、日志与错误响应。
+
+### 常见问题
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 启动报「必须配置 LLM_API_KEY」 | 选了 `openai-compatible` 但缺键；补齐或改回 `mock` |
+| 转写失败、错误码 `ASR_FAILED` | 密钥/额度/模型名不对，或供应商 4xx；查后端日志 |
+| 整理失败、错误码 `LLM_FAILED` | 模型没按 JSON 输出或缺少字段；点「重试整理」，或换支持 `json_object` 的模型 |
+| 转写有文本但点分段没反应 | 该 ASR 模型不返回分段，只能用全文 |
+| 想清除真实调用痕迹 | 把两个 `*_PROVIDER` 改回 `mock` 后重启 |
+
 ## 常用脚本
 
 | 命令                                                              | 说明                                        |
@@ -66,7 +165,7 @@ pnpm dev
 | `pnpm build`                                                      | 按依赖顺序构建全部 workspace                |
 | `pnpm typecheck`                                                  | 先构建 shared，再做全量 TypeScript 检查     |
 | `pnpm lint`                                                       | ESLint 检查                                 |
-| `pnpm test`                                                       | 运行各包 Vitest 测试（当前 238 个）         |
+| `pnpm test`                                                       | 运行各包 Vitest 测试（当前 247 个）         |
 | `pnpm db:generate`                                                | 生成 Prisma Client                          |
 | `pnpm db:migrate`                                                 | 应用已提交的迁移（`prisma migrate deploy`） |
 | `pnpm db:seed`                                                    | 写入幂等演示数据                            |
@@ -199,7 +298,7 @@ pnpm test
 - 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
 - 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点编辑/排序、待办勾选、卡片翻面与自评；截图见各阶段实施记录。
 
-当前规模：服务端 232 个测试、共享契约 6 个测试，共 238 个。
+当前规模：服务端 241 个测试、共享契约 6 个测试，共 247 个。
 
 发布前完整验收流程见 [`docs/acceptance.md`](docs/acceptance.md)。
 

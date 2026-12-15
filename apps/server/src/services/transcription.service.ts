@@ -118,11 +118,17 @@ function truncateMessage(message: string): string {
 /**
  * 转写分段强校验：非空、时间合法、按时间单调、文本非空且不超长。
  * seq_no 由写入时按数组下标生成，因此这里校验数组顺序即等价于 seq_no 单调唯一。
+ *
+ * 全时段占位分段（单段 startMs=0 && endMs=0）来自不支持时间戳的 ASR 供应商，
+ * 此时跳过时间单调性与区间合法性校验。
  */
 export function validateSegments(segments: readonly AsrSegmentResult[]): void {
   if (segments.length === 0) {
     throw new AppError('PROCESSING_FAILED', '转写结果缺少分段');
   }
+
+  const isWholeUtterance =
+    segments.length === 1 && segments[0]!.startMs === 0 && segments[0]!.endMs === 0;
 
   let previousStartMs = -1;
   for (const [index, segment] of segments.entries()) {
@@ -134,10 +140,10 @@ export function validateSegments(segments: readonly AsrSegmentResult[]): void {
     ) {
       throw new AppError('PROCESSING_FAILED', `第 ${position} 段开始时间不合法`);
     }
-    if (segment.endMs <= segment.startMs) {
+    if (!isWholeUtterance && segment.endMs <= segment.startMs) {
       throw new AppError('PROCESSING_FAILED', `第 ${position} 段结束时间必须大于开始时间`);
     }
-    if (segment.startMs < previousStartMs) {
+    if (!isWholeUtterance && segment.startMs < previousStartMs) {
       throw new AppError('PROCESSING_FAILED', `第 ${position} 段开始时间必须单调递增`);
     }
     if (typeof segment.text !== 'string' || !segment.text.trim()) {
@@ -326,12 +332,15 @@ export function createTranscriptionService(
   const preprocess = async (
     sourcePath: string,
     workDir: string,
-  ): Promise<{ chunks: AudioChunk[]; sourceDurationMs: number | null; totalBytes: number; created: boolean }> => {
+  ): Promise<{
+    chunks: AudioChunk[];
+    sourceDurationMs: number | null;
+    totalBytes: number;
+    created: boolean;
+  }> => {
     if (!audioProcessor) {
       return {
-        chunks: [
-          { startMs: 0, durationMs: 0, filePath: sourcePath, mimeType: '', sizeBytes: 0 },
-        ],
+        chunks: [{ startMs: 0, durationMs: 0, filePath: sourcePath, mimeType: '', sizeBytes: 0 }],
         sourceDurationMs: null,
         totalBytes: 0,
         created: false,

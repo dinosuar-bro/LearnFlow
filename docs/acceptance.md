@@ -141,5 +141,42 @@ pnpm dev
 | 干净克隆（#1） | **失败**：按原 README 顺序 `db:migrate` → `db:seed` 报找不到 `src/generated/prisma` 与 `shared/dist`；已在 PR #14 修正启动顺序 | 2026-12-15 | lead（AI） |
 | 干净克隆（#2） | 通过：`install --frozen-lockfile` → `db:generate` → `build` → `db:migrate` → `db:seed` → `pnpm dev`；前端 5173 返回 200、Vite 代理健康检查 ok、Range 206 | 2026-12-15 | lead（AI） |
 | 备份/恢复 | 通过：备份后删除 `data/` 与 `storage/` 再恢复，DB SHA256 一致、13 个文件 11.3 MB 全部还原；**同时发现旧库演示音频 404，见 PR #15** | 2026-12-15 | lead（AI） |
-| M-01～M-26 手工 | 待执行（需人在浏览器操作） | | |
-| 真实 ASR/LLM 冒烟 | 待执行（需密钥） | | |
+| 手工 M-01～M-22（无头浏览器可自动化部分） | 12 项全通过，见第 6 节 | 2026-12-15 | lead（AI） |
+| 手工 M-02/05/07/11～M-17/20/23～M-26 | 待执行（需人操作或需密钥/真实音频） | | |
+| 真实 ASR/LLM 冒烟 | 已由仓库负责人在本地真实 API 环境完成，本轮不重复 | 2026-12-15 | 仓库负责人 |
+
+## 6. 无头浏览器验收（Chrome headless + CDP）
+
+本机 Chrome（`--headless=new`），1280×720 / 1024×720，通过 CDP 驱动真实页面并与后端联调。
+截图目录：`docs/implementation/screens/p6/`。
+
+| 编号 | 验证方式 | 结果 | 证据 |
+| --- | --- | --- | --- |
+| M-01 | 打开上传弹窗、不填标题直接提交 | 通过：出现必填提示，未发起请求 | `m01-upload-modal.png`、`m01-title-required.png` |
+| M-03 | 打开 seed 演示录音详情 | 通过：转写 3 段 + 知识点 2 + 待办 2 + 卡片 2 | `m03-detail-seed.png` |
+| M-04 | 点击转写第 2 段时间戳 | 通过：`audio.currentTime` 精确变为 **12s**，`duration=52` | `m04-segment-seek.png` |
+| M-06 | 弹窗编辑知识点标题并保存 | 通过：列表出现新值 | `m06-edit-modal.png`、`m06-edit-saved.png` |
+| M-06b | 刷新页面后复查 | 通过：新值保持 | `m06-edit-after-reload.png` |
+| M-08 | 检查首末排序按钮状态 | 通过：首条「上移」禁、末条「下移」禁用 | `m06-knowledge-tab.png` |
+| M-09 | 勾选待办 | 通过：2 个复选框可交互，状态切换成功 | `m09-todo-toggled.png` |
+| M-10 | 卡片翻面 + 自评 | 通过：翻面显示答案，「不认识」后复习次数 +1 | `m10-flashcard-flipped.png`、`m10-flashcard-rated.png` |
+| M-18 | 检查页面是否执行注入脚本 | 通过：无注入 script、无 alert 触发 | — |
+| M-19 | 1280×720 与 1024×720 布局 | 通过：两种宽度均无横向滚动 | `m19-list-1280.png`、`m19-list-1024.png` |
+| M-21 | 统计可聚焦交互元素 | 通过：31 个可聚焦元素（仅证明可达，完整键盘路径仍需人工） | `m21-keyboard-focusables.png` |
+| M-22 | 控制台与网络错误 | 通过：无业务 error、无 API 4xx/5xx（唯一 404 是 `favicon.ico`，静态资源噪音） | `m22-console.png` |
+
+### 6.1 仍需人工的项
+
+| 编号 | 为什么自动化不了 |
+| --- | --- |
+| M-02 | 需要真实音频上传并等待完整处理链路 |
+| M-05 | 需要拖动进度条到末尾再回拖（模拟真实指针拖拽） |
+| M-07 | 需要验证弹窗内表单校验的即时反馈与焦点行为 |
+| M-11 | AC-10 搜索未实现，本版不适用 |
+| M-12 | 需要真实删除一条录音（会真的删数据） |
+| M-13～M-16 | 需要人为制造 ASR/LLM 故障、重启进程、构造手动编辑冲突 |
+| M-17 | 需要真实文件选择对话框上传伪造文件 |
+| M-20 | 需要真实键盘操作序列（Tab/Enter/Esc/空格） |
+| M-23～M-26 | 已由第 5 节的全量门禁、干净克隆、备份恢复覆盖；真实 provider 已由仓库负责人完成 |
+
+> 自动化脚本为一次性脚本（`scripts/tmp-acceptance-cdp.mjs`，已被 gitignore），未进入仓库；复跑方法见脚本内注释，或直接按本表人工操作。

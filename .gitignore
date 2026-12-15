@@ -46,3 +46,10 @@ skills-lock.json
 .idea/
 Thumbs.db
 Desktop.ini
+
+# 一次性脚本与临时产物（验收/冒烟脚本跑完即删，不进仓库）
+scripts/tmp-*
+scripts/smoke-*
+scripts/test-asr*
+*.tmp
+.tmp-chrome-profile*/

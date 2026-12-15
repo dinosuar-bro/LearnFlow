@@ -100,10 +100,13 @@ export const env = {
   audioTimeoutMs: readNumber('AUDIO_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
 
   llmProvider: readChoice('LLM_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
-  llmBaseUrl: readString('LLM_BASE_URL', 'https://api.deepseek.com'),
+  llmBaseUrl: readString('LLM_BASE_URL', 'https://api.siliconflow.cn/v1'),
   llmApiKey: readString('LLM_API_KEY', ''),
-  llmModel: readString('LLM_MODEL', 'deepseek-chat'),
+  llmModel: readString('LLM_MODEL', 'deepseek-ai/DeepSeek-V4-Flash'),
   llmTimeoutMs: readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
+  /** SiliconFlow 推理开关：结构化抽取默认关闭，省掉思维链的延迟与 token。 */
+  llmThinkingEnabled: readBoolean('LLM_THINKING_ENABLED', false),
+  llmReasoningEffort: readChoice('LLM_REASONING_EFFORT', 'high', ['high', 'max'] as const),
 } as const;
 
 export type Env = typeof env;

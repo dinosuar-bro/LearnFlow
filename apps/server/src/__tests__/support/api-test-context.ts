@@ -7,9 +7,9 @@ import type { Express } from 'express';
 import { createAppRuntime } from '../../app.js';
 import { createPrismaClient } from '../../db/client.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
-import type { AsrProvider } from '../../providers/asr/index.js';
+import { createMockAsrProvider, type AsrProvider } from '../../providers/asr/index.js';
 import type { AudioProcessor } from '../../providers/audio/index.js';
-import type { LlmProvider } from '../../providers/llm/index.js';
+import { createMockLlmProvider, type LlmProvider } from '../../providers/llm/index.js';
 import type { TaskQueue } from '../../services/task-queue.service.js';
 
 const serverRoot = fileURLToPath(new URL('../../..', import.meta.url));
@@ -62,11 +62,11 @@ export async function createApiTestContext(
   const runtime = createAppRuntime({
     db,
     uploadDir,
-    ...(options.maxUploadBytes !== undefined
-      ? { maxUploadBytes: options.maxUploadBytes }
-      : {}),
-    ...(options.asrProvider ? { asrProvider: options.asrProvider } : {}),
-    ...(options.llmProvider ? { llmProvider: options.llmProvider } : {}),
+    ...(options.maxUploadBytes !== undefined ? { maxUploadBytes: options.maxUploadBytes } : {}),
+    // 测试必须与 .env 解耦：否则开发者为联调把 ASR_PROVIDER / LLM_PROVIDER 改成真实供应商后，
+    // 这些用例会静默改走外网，既慢又依赖额度与供应商状态。
+    asrProvider: options.asrProvider ?? createMockAsrProvider(),
+    llmProvider: options.llmProvider ?? createMockLlmProvider(),
     audioProcessor: options.audioProcessor ?? null,
     transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
   });
