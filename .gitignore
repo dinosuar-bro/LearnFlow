@@ -22,6 +22,9 @@ data/
 *.sqlite
 *.sqlite3
 
+# 发布前备份演练产物（docs/acceptance.md 第 4 节）
+backup/
+
 # 日志
 *.log
 logs/

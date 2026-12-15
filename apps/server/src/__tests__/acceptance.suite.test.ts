@@ -119,10 +119,10 @@ async function getLearningContent(recordingId: string) {
 
 /** 递归列出目录下的文件，用于断言删除后磁盘与数据库都完成清理。 */
 async function listFiles(root: string): Promise<string[]> {
-  const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(
-    () => [],
-  );
-  return entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
+  const entries = await readdir(root, { recursive: true, withFileTypes: true }).catch(() => []);
+  return entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => join(entry.parentPath, entry.name));
 }
 
 beforeAll(async () => {
@@ -146,8 +146,9 @@ describe('AC-01 上传 10 分钟音频并等待处理完成', () => {
     const audio = createSilentWav(LONG_AUDIO_SECONDS);
     expect(audio.length).toBeGreaterThan(4 * 1024 * 1024);
 
-    const created = await upload('AC-01 长音频', audio, 'acceptance-10min.wav', 'audio/wav')
-      .expect(201);
+    const created = await upload('AC-01 长音频', audio, 'acceptance-10min.wav', 'audio/wav').expect(
+      201,
+    );
     const id = created.body.data.id as string;
     expect(created.body.data.status).toBe('uploaded');
 
