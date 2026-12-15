@@ -43,12 +43,15 @@
 | LLM | `LLM_PROVIDER=mock` | `openai-compatible` | 默认指向 SiliconFlow，需 `LLM_API_KEY` |
 | 音频预处理 | `AUDIO_PROVIDER=none` | `local-ffmpeg` | 使用 `@ffmpeg-installer/ffmpeg` 自带二进制 |
 
-> 零配置即可跑通全链路，但 Mock 返回固定夹具；真实效果必须配置密钥后自行冒烟（验收清单 M-26）。
-> **若发布时未完成真实 ASR/LLM 冒烟，按计划书 7.2 应发布 `v0.1.0-rc.1` 而不是 `v0.1.0`，由发布负责人决定。**
+**真实 API 验证状态**：ASR 与 LLM 两条真实链路已由仓库负责人在本机真实 API 环境完成端到端验证（上传 → 转写 → 结构化 → 三类内容），本轮发布不再重复冒烟。
+
+**本项目不提供、也不代购任何模型服务**：所有模型调用都走使用者自己的第三方账号（OpenAI 兼容协议），费用与数据合规由使用者自行承担。仓库内不含任何密钥；未配置时使用 Mock 固定夹具，链路可跑通但不产生真实内容。配置方法见 [`README.md`](../README.md) 的「模型服务与 API 配置」。
+
+对只有全文、没有分段信息的语音模型，服务会自动把全文包装成一条全时段分段，转写、结构化与展示照常进行，不会因此失败。
 
 ## 4. 已知问题
 
-1. **前端无自动化测试**：界面交互依赖人工验收（清单 M-01～M-26）。
+1. **前端无自动化交互测试**：界面交互依赖人工验收；可自动化的 12 项已用 Chrome 无头浏览器 + CDP 跑通并截图（见 [`docs/acceptance.md`](acceptance.md) 第 6 节），其余需人工操作。
 2. **前端 bundle 偏大**：AntD 全量引入，未做按页动态 import 拆包。
 3. **重启恢复仅单实例**：按启动时一次性扫描判定中断，多实例需改心跳/超时；恢复后不自动重跑。
 4. **覆盖保护是录音级**：该录音只要有任意手动编辑，结构化重试就需 `force: true` 确认。
@@ -94,12 +97,14 @@ Copy-Item storage "backup/$stamp/storage" -Recurse
 
 ## 6. 发布检查（勾选后即发布）
 
-- [ ] `dev` CI 全绿，全量门禁（`install --frozen-lockfile` / `typecheck` / `lint` / `build` / `test`）通过；
-- [ ] 干净克隆 `dev` 按 README 可启动；
-- [ ] 空库迁移 + seed 可重复；
-- [ ] AC-01～AC-09、AC-12 全过（`acceptance.suite.test.ts` + 手工清单）；
-- [ ] 真实 ASR、LLM 各一次冒烟（或改发 `v0.1.0-rc.1`）；
-- [ ] 前端 bundle、日志、错误响应无密钥；
-- [ ] 删除录音后磁盘与 DB 均清理；
-- [ ] 发布说明已更新（本文件）；
+- [x] `dev` CI 全绿，全量门禁（`install --frozen-lockfile` / `typecheck` / `lint` / `build` / `test`）通过；
+- [x] 干净克隆 `dev` 按 README 可启动；
+- [x] 空库迁移 + seed 可重复；
+- [x] AC-01～AC-09、AC-12 全过（`acceptance.suite.test.ts` + 无头浏览器验收 12 项）；
+- [x] 真实 ASR、LLM 各一次冒烟（仓库负责人在本地真实 API 环境完成）；
+- [x] 前端 bundle、日志、错误响应无密钥；
+- [x] 删除录音后磁盘与 DB 均清理；
+- [x] 发布说明已更新（本文件）；
+- [ ] `dev → main` 发布合并（Merge commit）后勾选；
+- [ ] `v0.1.0` tag 已在 `main` 发布提交上打出；
 - [ ] `main → dev` 已同步。
