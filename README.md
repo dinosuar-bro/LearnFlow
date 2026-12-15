@@ -90,7 +90,7 @@ ASR_TIMEOUT_MS=600000
 
 - 服务会带上 `file`、`model`、`language`、`response_format=verbose_json` 四个字段；
 - 返回里**有 `segments`** 时按分段入库，用于「点击时间戳定位播放」；
-- 返回里**只有 `text` 没有 `segments`**（部分语音模型如此）时，会退化成单条全时段分段——转写文本可用，但分段定位失效；
+- 返回里**只有 `text` 没有 `segments`**（部分语音模型如此，如 SiliconFlow 的 SenseVoiceSmall）时，服务会自动把全文包装成一条「全时段分段」（`startMs=0, endMs=0`）入库，**链路照常走通**：转写全文可读、知识点/待办/卡片正常抽取；只是这种记录只有一个分段，时间戳固定在 `00:00`，无法按句定位播放；
 - 408/429/5xx 会自动重试（上限 3 次），其余 4xx 视为请求本身有问题、不重试。
 
 ### 配置真实 LLM
@@ -137,7 +137,7 @@ LLM_MODEL=deepseek-ai/DeepSeek-V4-Flash
 LLM_THINKING_ENABLED=false
 ```
 
-> 模型名以上述平台当期可用的清单为准，本文只演示字段位置。SiliconFlow 的 SenseVoiceSmall 只返回全文、不返回分段，因此转写能出文本但分段定位不可用。
+> 模型名以上述平台当期可用的清单为准，本文只演示字段位置。SenseVoiceSmall 只返回全文、不返回分段，服务会自动兜底成单条全时段分段：转写、知识点、待办、卡片全部正常，只是没有按句定位播放。需要逐句定位时改用返回 `segments` 的语音模型。
 
 ### 配置检查清单
 
@@ -154,7 +154,7 @@ LLM_THINKING_ENABLED=false
 | 启动报「必须配置 LLM_API_KEY」 | 选了 `openai-compatible` 但缺键；补齐或改回 `mock` |
 | 转写失败、错误码 `ASR_FAILED` | 密钥/额度/模型名不对，或供应商 4xx；查后端日志 |
 | 整理失败、错误码 `LLM_FAILED` | 模型没按 JSON 输出或缺少字段；点「重试整理」，或换支持 `json_object` 的模型 |
-| 转写有文本但点分段没反应 | 该 ASR 模型不返回分段，只能用全文 |
+| 转写有文本但只有一个 `00:00` 分段 | 该 ASR 模型不返回分段，服务已自动兜底成单条全时段分段；要按句定位请换返回 `segments` 的模型 |
 | 想清除真实调用痕迹 | 把两个 `*_PROVIDER` 改回 `mock` 后重启 |
 
 ## 常用脚本
