@@ -128,12 +128,18 @@ pnpm dev
 
 验证：列表条数与备份前一致；任取一条录音可播放、转写分段可定位；`backup/` 已加入 `.gitignore`，不入库。
 
+> **旧库注意**：若备份来自 v0.1.0 之前的数据库，演示录音的 `file_path` 仍指向不存在的占位文件，
+> 恢复后需执行一次 `pnpm db:seed`，它会就地修正该记录（输出「已修正演示音频记录」）。
+
 ## 5. 执行记录
 
 | 项 | 结果 | 日期 | 执行人 |
 | --- | --- | --- | --- |
 | 自动化套件（13 项） | 通过：`Tests 13 passed`（本机 Node 24.17.0、pnpm 11.9.0） | 2026-12-15 | lead（AI） |
-| M-01～M-26 手工 | 待执行 | | |
-| 干净克隆 | 待执行 | | |
-| 备份/恢复 | 待执行 | | |
+| 全量门禁 | 通过：`install --frozen-lockfile` / `typecheck` / `lint` / `build`（web 1.32 MB gzip 418 KB）/ `test` 239 个 | 2026-12-15 | lead（AI） |
+| 前端 bundle 密钥扫描 | 通过：`dist/assets/*.js` 中无 `sk-` / `LLM_API_KEY` / `ASR_API_KEY` | 2026-12-15 | lead（AI） |
+| 干净克隆（#1） | **失败**：按原 README 顺序 `db:migrate` → `db:seed` 报找不到 `src/generated/prisma` 与 `shared/dist`；已在 PR #14 修正启动顺序 | 2026-12-15 | lead（AI） |
+| 干净克隆（#2） | 通过：`install --frozen-lockfile` → `db:generate` → `build` → `db:migrate` → `db:seed` → `pnpm dev`；前端 5173 返回 200、Vite 代理健康检查 ok、Range 206 | 2026-12-15 | lead（AI） |
+| 备份/恢复 | 通过：备份后删除 `data/` 与 `storage/` 再恢复，DB SHA256 一致、13 个文件 11.3 MB 全部还原；**同时发现旧库演示音频 404，见 PR #15** | 2026-12-15 | lead（AI） |
+| M-01～M-26 手工 | 待执行（需人在浏览器操作） | | |
 | 真实 ASR/LLM 冒烟 | 待执行（需密钥） | | |
