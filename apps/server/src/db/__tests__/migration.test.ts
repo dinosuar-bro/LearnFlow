@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -19,6 +20,7 @@ const prismaCli = join(serverRoot, 'node_modules', 'prisma', 'build', 'index.js'
 
 let tempDir: string | undefined;
 let db: PrismaClient | undefined;
+let uploadDir: string | undefined;
 
 async function countAll(client: PrismaClient) {
   const [recordings, transcripts, segments, knowledgePoints, todos, flashcards] = await Promise.all(
@@ -41,6 +43,7 @@ beforeAll(async () => {
   const tempRoot = join(serverRoot, '.tmp-tests');
   mkdirSync(tempRoot, { recursive: true });
   tempDir = mkdtempSync(join(tempRoot, 'db-'));
+  uploadDir = join(tempDir, 'uploads');
   const databaseUrl = `file:${join(tempDir, 'test.db').replaceAll('\\', '/')}`;
 
   try {
@@ -82,7 +85,7 @@ describe('数据库迁移与 seed', () => {
       flashcards: 0,
     });
 
-    const first = await seedDatabase(db);
+    const first = await seedDatabase(db, { uploadDir: uploadDir! });
     expect(first).toEqual({ seeded: true, recordingId: DEMO_RECORDING_ID });
 
     const countsAfterFirstSeed = await countAll(db);
@@ -95,13 +98,27 @@ describe('数据库迁移与 seed', () => {
       flashcards: 2,
     });
 
-    const second = await seedDatabase(db);
+    const second = await seedDatabase(db, { uploadDir: uploadDir! });
     expect(second).toEqual({ seeded: false, recordingId: DEMO_RECORDING_ID });
     expect(await countAll(db)).toEqual(countsAfterFirstSeed);
 
     const recording = await createRecordingRepository(db).findById(DEMO_RECORDING_ID);
     expect(recording?.status).toBe('ready');
     expect(recording?.title).toContain('[演示]');
+
+    // 演示音频必须真实可读且与记录一致，否则详情页播放器会 404
+    expect(recording?.filePath).toBe(`recordings/${DEMO_RECORDING_ID}/original.wav`);
+    expect(recording?.mimeType).toBe('audio/wav');
+    const audioPath = join(uploadDir!, recording!.filePath);
+    const audioInfo = await stat(audioPath);
+    expect(audioInfo.size).toBe(recording?.fileSizeBytes);
+    const audio = await readFile(audioPath);
+    expect(audio.subarray(0, 4).toString('latin1')).toBe('RIFF');
+    expect(audio.subarray(8, 12).toString('latin1')).toBe('WAVE');
+    // 文件时长与转写最后一段对齐，进度条不会超出实际音频
+    const dataBytes = audio.readUInt32LE(40);
+    const sampleRate = audio.readUInt32LE(24);
+    expect(Math.round((dataBytes / sampleRate) * 1000)).toBe(recording?.durationMs);
 
     const transcript = await createTranscriptRepository(db).findByRecordingId(DEMO_RECORDING_ID);
     expect(transcript?.segments.map((segment) => segment.seqNo)).toEqual([0, 1, 2]);
@@ -140,5 +157,14 @@ describe('数据库迁移与 seed', () => {
       todos: 0,
       flashcards: 0,
     });
+
+    // 旧库（音频文件丢失）再跑一次 seed 会补齐演示音频
+    await rm(join(uploadDir!, 'recordings'), { recursive: true, force: true });
+    expect(await readdir(uploadDir!).catch(() => [])).toEqual([]);
+    const reseeded = await seedDatabase(db, { uploadDir: uploadDir! });
+    expect(reseeded).toEqual({ seeded: true, recordingId: DEMO_RECORDING_ID });
+    await expect(
+      stat(join(uploadDir!, `recordings/${DEMO_RECORDING_ID}/original.wav`)),
+    ).resolves.toBeTruthy();
   }, 120_000);
 });

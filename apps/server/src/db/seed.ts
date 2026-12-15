@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
+import { env } from '../config/env.js';
 import {
   createFlashcardRepository,
   createKnowledgePointRepository,
@@ -6,10 +7,13 @@ import {
   createTodoRepository,
   createTranscriptRepository,
 } from '../repositories/index.js';
+import { ensureDemoAudioFile } from '../services/demo-audio.js';
 
-/** 固定 ID 保证 seed 可重复执行；P6 可在此基础补充验收演示数据。 */
+/** 固定 ID 保证 seed 可重复执行。 */
 export const DEMO_RECORDING_ID = '01900000-0000-7000-8000-000000000001';
 const DEMO_TRANSCRIPT_ID = '01900000-0000-7000-8000-000000000002';
+/** 演示音频与真实上传一样落在 `recordings/<id>/` 下，播放与删除逻辑无需特判。 */
+const DEMO_AUDIO_PATH = `recordings/${DEMO_RECORDING_ID}/original.wav`;
 const DEMO_SEGMENTS = [
   {
     id: '01900000-0000-7000-8000-000000000011',
@@ -51,11 +55,29 @@ export interface SeedResult {
   recordingId: string;
 }
 
+export interface SeedOptions {
+  /**
+   * 音频上传目录。不传时读取 `UPLOAD_DIR`（默认仓库根 `storage/`）。
+   * 测试传临时目录，避免往真实 storage 写文件。
+   */
+  uploadDir?: string;
+}
+
 /**
  * 幂等写入一条可演示录音及其转写、知识点、待办与卡片。
- * 通过聚合根固定 ID 判断是否已初始化，重复执行不会产生重复行。
+ * 通过聚合根固定 ID 判断是否已初始化，重复执行不会产生重复行；
+ * 演示音频每次都会校验并补齐，已有的旧库也能获得可播放文件。
  */
-export async function seedDatabase(db: PrismaClient): Promise<SeedResult> {
+export async function seedDatabase(
+  db: PrismaClient,
+  options: SeedOptions = {},
+): Promise<SeedResult> {
+  const uploadDir = options.uploadDir ?? env.uploadDir;
+  const lastSegment = DEMO_SEGMENTS[DEMO_SEGMENTS.length - 1]!;
+  const audio = await ensureDemoAudioFile(uploadDir, DEMO_AUDIO_PATH, {
+    durationMs: lastSegment.endMs,
+  });
+
   const existing = await createRecordingRepository(db).findById(DEMO_RECORDING_ID);
   if (existing) {
     return { seeded: false, recordingId: DEMO_RECORDING_ID };
@@ -71,11 +93,11 @@ export async function seedDatabase(db: PrismaClient): Promise<SeedResult> {
     await recordingRepository.create({
       id: DEMO_RECORDING_ID,
       title: '[演示] 操作系统：进程与线程',
-      originalFilename: 'demo-lecture.mp3',
-      filePath: 'demo/seed-not-audio.mp3',
-      fileSizeBytes: 1024,
-      mimeType: 'audio/mpeg',
-      durationMs: 52_000,
+      originalFilename: 'demo-lecture.wav',
+      filePath: audio.relativePath,
+      fileSizeBytes: audio.sizeBytes,
+      mimeType: 'audio/wav',
+      durationMs: lastSegment.endMs,
       language: 'zh-CN',
       status: 'ready',
     });
