@@ -40,6 +40,15 @@ export interface RecordingStatusUpdate {
   retryCount?: number;
 }
 
+/** 演示数据的音频来源修正：只改文件元信息，不动状态机与用户内容。 */
+export interface RecordingAudioSourceUpdate {
+  filePath: string;
+  fileSizeBytes: number;
+  mimeType: string;
+  originalFilename: string;
+  durationMs: number;
+}
+
 export function createRecordingRepository(db: DbClient) {
   return {
     create(data: CreateRecordingData): Promise<Recording> {
@@ -117,6 +126,10 @@ export function createRecordingRepository(db: DbClient) {
 
     deleteById(id: string): Promise<Recording> {
       return db.recording.delete({ where: { id } });
+    },
+
+    updateAudioSource(id: string, data: RecordingAudioSourceUpdate): Promise<Recording> {
+      return db.recording.update({ where: { id }, data });
     },
   };
 }
