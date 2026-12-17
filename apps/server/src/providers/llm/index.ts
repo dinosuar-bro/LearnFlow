@@ -1,9 +1,20 @@
-import { env } from '../../config/env.js';
+import { env, resolveProviderEnv } from '../../config/env.js';
 import { createMockLlmProvider } from './mock.provider.js';
 import { createOpenAiCompatibleLlmProvider } from './real.provider.js';
 import type { FetchLike, LlmProvider, SiliconFlowExtraBody } from './types.js';
 
 export type LlmProviderName = 'mock' | 'openai-compatible';
+
+/**
+ * 配置不完整或非法。单独成类是为了让「保存前校验」能结构化地收集全部问题，
+ * 而不是把中文消息从 Error.message 里再解析一遍。
+ */
+export class LlmConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LlmConfigError';
+  }
+}
 
 export type LlmProviderConfig =
   | { provider: 'mock' }
@@ -22,7 +33,7 @@ export type LlmProviderConfig =
 function requireConfigured(value: string, envName: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
-    throw new Error(`LLM_PROVIDER=openai-compatible 时必须配置 ${envName}`);
+    throw new LlmConfigError(`LLM_PROVIDER=openai-compatible 时必须配置 ${envName}`);
   }
   return trimmed;
 }
@@ -32,16 +43,16 @@ function assertHttpUrl(value: string): void {
   try {
     url = new URL(value);
   } catch {
-    throw new Error('LLM_BASE_URL 不是合法的 URL');
+    throw new LlmConfigError('LLM_BASE_URL 不是合法的 URL');
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('LLM_BASE_URL 必须以 http:// 或 https:// 开头');
+    throw new LlmConfigError('LLM_BASE_URL 必须以 http:// 或 https:// 开头');
   }
 }
 
 function assertTimeout(value: number): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error('LLM_TIMEOUT_MS 必须是正整数');
+    throw new LlmConfigError('LLM_TIMEOUT_MS 必须是正整数');
   }
 }
 
@@ -50,7 +61,7 @@ function assertTemperature(value: number | undefined): void {
     return;
   }
   if (!Number.isFinite(value) || value < 0 || value > 2) {
-    throw new Error('LLM temperature 必须是 0～2 之间的数值');
+    throw new LlmConfigError('LLM temperature 必须是 0～2 之间的数值');
   }
 }
 
@@ -108,10 +119,24 @@ export function createLlmProvider(config: LlmProviderConfig): LlmProvider {
 }
 
 export function createLlmProviderFromEnv(): LlmProvider {
-  if (env.llmProvider === 'mock') {
+  return createLlmProviderFromConfig(resolveProviderEnv('llm', null));
+}
+
+/**
+ * 按「.env + 网页运行期覆盖」的合并结果创建 provider。
+ * 每次调用都会重新解析，因此配置保存后新建的任务立刻用上新值。
+ */
+export function createLlmProviderFromConfig(settings: {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+}): LlmProvider {
+  if (settings.provider === 'mock') {
     return createLlmProvider({ provider: 'mock' });
   }
-  const extraBody: SiliconFlowExtraBody | undefined = isSiliconFlowBaseUrl(env.llmBaseUrl)
+  const extraBody: SiliconFlowExtraBody | undefined = isSiliconFlowBaseUrl(settings.baseUrl)
     ? {
         enable_thinking: env.llmThinkingEnabled,
         ...(env.llmThinkingEnabled ? { reasoning_effort: env.llmReasoningEffort } : {}),
@@ -119,12 +144,17 @@ export function createLlmProviderFromEnv(): LlmProvider {
     : undefined;
   return createLlmProvider({
     provider: 'openai-compatible',
-    baseUrl: env.llmBaseUrl,
-    apiKey: env.llmApiKey,
-    model: env.llmModel,
-    timeoutMs: env.llmTimeoutMs,
+    baseUrl: settings.baseUrl,
+    apiKey: settings.apiKey,
+    model: settings.model,
+    timeoutMs: settings.timeoutMs,
     ...(extraBody ? { extraBody } : {}),
   });
+}
+
+/** 当前配置是否会产出真实结构化内容；语义与 ASR 的同名函数一致。 */
+export function isLlmConfiguredForReal(): boolean {
+  return env.llmProvider !== 'mock';
 }
 
 export { createMockLlmProvider, MOCK_LLM_EXTRACTION } from './mock.provider.js';
