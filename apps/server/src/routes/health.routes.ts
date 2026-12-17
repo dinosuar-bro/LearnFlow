@@ -6,6 +6,8 @@ import { logger, toLogError } from '../lib/logger.js';
 export interface HealthRouterOptions {
   /** 传入时额外做一次数据库探测；不传只返回进程存活。 */
   getDb?: () => Promise<DbClient>;
+  /** 未配置真实 provider 时前端据此显示演示模式提示；每次请求实时求值。 */
+  providers?: () => HealthDto['providers'];
 }
 
 const PROBE_TIMEOUT_MS = 2_000;
@@ -19,9 +21,11 @@ export function createHealthRouter(options: HealthRouterOptions = {}): Router {
   const startedAt = Date.now();
 
   router.get('/', async (_req, res) => {
-    const base = {
+    const providers = options.providers?.();
+    const base: HealthDto = {
       status: 'ok' as const,
       uptimeSeconds: Math.round((Date.now() - startedAt) / 1000),
+      ...(providers ? { providers } : {}),
     };
 
     if (!options.getDb) {

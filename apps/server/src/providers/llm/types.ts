@@ -31,6 +31,8 @@ export interface LlmProviderErrorOptions {
   /** true 表示 service 层可以按退避策略自动重试。 */
   retryable: boolean;
   status?: number;
+  /** 供应商返回的短原因（已截断、已脱敏），用于区分 401 与「模型名不存在」。 */
+  reason?: string | null;
   cause?: unknown;
 }
 
@@ -39,6 +41,8 @@ export class LlmProviderError extends Error {
   readonly kind: LlmFailureKind;
   readonly retryable: boolean;
   readonly status: number | null;
+  /** 供应商错误体里的短说明；可能为 null。 */
+  readonly reason: string | null;
 
   constructor(message: string, options: LlmProviderErrorOptions) {
     super(message, { cause: options.cause });
@@ -46,6 +50,7 @@ export class LlmProviderError extends Error {
     this.kind = options.kind;
     this.retryable = options.retryable;
     this.status = options.status ?? null;
+    this.reason = options.reason ?? null;
   }
 }
 

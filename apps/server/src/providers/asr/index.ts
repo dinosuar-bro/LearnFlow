@@ -1,9 +1,17 @@
-import { env } from '../../config/env.js';
+import { env, resolveProviderEnv } from '../../config/env.js';
 import { createMockAsrProvider } from './mock.provider.js';
 import { createOpenAiCompatibleAsrProvider } from './real.provider.js';
 import type { AsrProvider, FetchLike } from './types.js';
 
 export type AsrProviderName = 'mock' | 'openai-compatible';
+
+/** 配置不完整或非法；见 LLM 同名类的说明。 */
+export class AsrConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AsrConfigError';
+  }
+}
 
 export type AsrProviderConfig =
   | { provider: 'mock' }
@@ -19,7 +27,7 @@ export type AsrProviderConfig =
 function requireConfigured(value: string, envName: string): string {
   const trimmed = value.trim();
   if (!trimmed) {
-    throw new Error(`ASR_PROVIDER=openai-compatible 时必须配置 ${envName}`);
+    throw new AsrConfigError(`ASR_PROVIDER=openai-compatible 时必须配置 ${envName}`);
   }
   return trimmed;
 }
@@ -29,16 +37,16 @@ function assertHttpUrl(value: string): void {
   try {
     url = new URL(value);
   } catch {
-    throw new Error('ASR_BASE_URL 不是合法的 URL');
+    throw new AsrConfigError('ASR_BASE_URL 不是合法的 URL');
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('ASR_BASE_URL 必须以 http:// 或 https:// 开头');
+    throw new AsrConfigError('ASR_BASE_URL 必须以 http:// 或 https:// 开头');
   }
 }
 
 function assertTimeout(value: number): void {
   if (!Number.isInteger(value) || value <= 0) {
-    throw new Error('ASR_TIMEOUT_MS 必须是正整数');
+    throw new AsrConfigError('ASR_TIMEOUT_MS 必须是正整数');
   }
 }
 
@@ -75,16 +83,37 @@ export function createAsrProvider(config: AsrProviderConfig): AsrProvider {
 }
 
 export function createAsrProviderFromEnv(): AsrProvider {
-  if (env.asrProvider === 'mock') {
+  return createAsrProviderFromConfig(resolveProviderEnv('asr', null));
+}
+
+/** 按「.env + 网页运行期覆盖」的合并结果创建 provider；每次调用都重新解析。 */
+export function createAsrProviderFromConfig(settings: {
+  provider: string;
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+}): AsrProvider {
+  if (settings.provider === 'mock') {
     return createAsrProvider({ provider: 'mock' });
   }
   return createAsrProvider({
     provider: 'openai-compatible',
-    baseUrl: env.asrBaseUrl,
-    apiKey: env.asrApiKey,
-    model: env.asrModel,
-    timeoutMs: env.asrTimeoutMs,
+    baseUrl: settings.baseUrl,
+    apiKey: settings.apiKey,
+    model: settings.model,
+    timeoutMs: settings.timeoutMs,
   });
+}
+
+/**
+ * 当前配置是否会产出真实转写。
+ *
+ * 用作 run 模式的默认值：mock 返回固定夹具，与用户上传的音频无关，
+ * 靠它区分「演示模式」与「真实模式」，而不是让调用方各自判断 provider 名称。
+ */
+export function isAsrConfiguredForReal(): boolean {
+  return env.asrProvider !== 'mock';
 }
 
 export { createMockAsrProvider } from './mock.provider.js';

@@ -1,10 +1,13 @@
-import { createApp } from './app.js';
+import { bootstrapRuntime, createAppRuntime } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './db/prisma.js';
 import { logger, toLogError } from './lib/logger.js';
 import { recoverInterruptedRecordings } from './services/recovery.service.js';
 
-const app = createApp();
+const runtime = createAppRuntime();
+
+// 先载入网页保存的模型配置，再启动监听：首个请求就能看到正确的 provider 模式。
+await bootstrapRuntime(runtime);
 
 /**
  * 启动前恢复：把上次进程遗留的 transcribing/structuring 标记为 INTERRUPTED。
@@ -24,7 +27,7 @@ try {
   process.exit(1);
 }
 
-const server = app.listen(env.port, env.host, () => {
+const server = runtime.app.listen(env.port, env.host, () => {
   logger.info('server_started', {
     host: env.host,
     port: env.port,

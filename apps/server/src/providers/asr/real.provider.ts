@@ -43,22 +43,48 @@ function fetchFailure(error: unknown): AsrProviderError {
   });
 }
 
-function httpFailure(status: number): AsrProviderError {
+/** 供应商错误体里可安全回显的短字段，用于区分「密钥无效」与「模型名不存在」。 */
+export function readUpstreamReason(body: string): string | null {
+  if (!body.trim()) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(body) as unknown;
+    if (isRecord(parsed)) {
+      const error = isRecord(parsed.error) ? parsed.error : null;
+      const message =
+        typeof parsed.message === 'string'
+          ? parsed.message
+          : typeof error?.message === 'string'
+            ? error.message
+            : null;
+      if (message) {
+        return message.slice(0, 140);
+      }
+    }
+  } catch {
+    // 非 JSON 错误体（HTML 网关页等）不参与诊断，避免把整页内容带进日志。
+  }
+  return null;
+}
+
+function httpFailure(status: number, reason: string | null = null): AsrProviderError {
   const message = `ASR 服务返回 ${status}`;
+  const detail = reason === null ? {} : { reason };
   if (status === 408) {
-    return new AsrProviderError(message, { kind: 'timeout', retryable: true, status });
+    return new AsrProviderError(message, { kind: 'timeout', retryable: true, status, ...detail });
   }
   if (status === 429) {
-    return new AsrProviderError(message, { kind: 'rate_limited', retryable: true, status });
+    return new AsrProviderError(message, { kind: 'rate_limited', retryable: true, status, ...detail });
   }
   if (status >= 500) {
-    return new AsrProviderError(message, { kind: 'server', retryable: true, status });
+    return new AsrProviderError(message, { kind: 'server', retryable: true, status, ...detail });
   }
   // 409/425 属于供应商侧暂时不可用，按可重试处理；其余 4xx 是请求本身有问题。
   if (status === 409 || status === 425) {
-    return new AsrProviderError(message, { kind: 'server', retryable: true, status });
+    return new AsrProviderError(message, { kind: 'server', retryable: true, status, ...detail });
   }
-  return new AsrProviderError(message, { kind: 'client', retryable: false, status });
+  return new AsrProviderError(message, { kind: 'client', retryable: false, status, ...detail });
 }
 
 function readConfidence(value: unknown): number | null {
@@ -206,10 +232,15 @@ export function createOpenAiCompatibleAsrProvider(
       }
 
       if (!response.ok) {
+        // 先读完错误体再取消：取消后 text() 拿不到供应商给的原因。
+        const reason = await response
+          .text()
+          .then(readUpstreamReason)
+          .catch(() => null);
         if (response.body) {
           await response.body.cancel().catch(() => undefined);
         }
-        throw httpFailure(response.status);
+        throw httpFailure(response.status, reason);
       }
 
       let payload: unknown;
