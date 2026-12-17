@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createAsrProvider } from '../index.js';
+import { createAsrProvider, isAsrConfiguredForReal } from '../index.js';
 
 describe('createAsrProvider', () => {
   it('默认 mock 配置返回 mock provider', () => {
@@ -93,5 +93,11 @@ describe('createAsrProvider', () => {
     expect(() => createAsrProvider({ provider: 'unknown' } as never)).toThrow(
       '未知的 ASR provider',
     );
+  });
+});
+
+describe('isAsrConfiguredForReal', () => {
+  it('默认配置是 mock，不算真实转写', () => {
+    expect(isAsrConfiguredForReal()).toBe(false);
   });
 });

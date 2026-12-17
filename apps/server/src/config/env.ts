@@ -13,27 +13,44 @@ function readString(name: string, fallback: string): string {
 }
 
 function readNumber(name: string, fallback: number, min: number, max: number): number {
-  const raw = process.env[name]?.trim();
-  if (!raw) {
+  return readNumberFrom(process.env[name], name, fallback, min, max);
+}
+
+function readNumberFrom(raw: string | undefined, name: string, fallback: number, min: number, max: number): number {
+  const value = raw?.trim();
+  if (!value) {
     return fallback;
   }
 
-  const parsed = Number(raw);
+  const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
     throw new Error(`环境变量 ${name} 必须是 ${min}～${max} 之间的整数`);
   }
   return parsed;
 }
 
-function readChoice<T extends string>(name: string, fallback: T, allowed: readonly T[]): T {
-  const raw = process.env[name]?.trim();
-  if (!raw) {
+function readChoice<T extends string>(
+  name: string,
+  fallback: T,
+  allowed: readonly T[],
+): T {
+  return readChoiceFrom(process.env[name], name, fallback, allowed);
+}
+
+function readChoiceFrom<T extends string>(
+  raw: string | undefined,
+  name: string,
+  fallback: T,
+  allowed: readonly T[],
+): T {
+  const value = raw?.trim();
+  if (!value) {
     return fallback;
   }
-  if (!(allowed as readonly string[]).includes(raw)) {
+  if (!(allowed as readonly string[]).includes(value)) {
     throw new Error(`环境变量 ${name} 必须是 ${allowed.join(' / ')} 之一`);
   }
-  return raw as T;
+  return value as T;
 }
 
 function readBoolean(name: string, fallback: boolean): boolean {
@@ -72,6 +89,67 @@ function resolveFromServerRoot(value: string): string {
   return path.isAbsolute(value) ? value : path.resolve(serverRoot, value);
 }
 
+const PROVIDER_NAMES = ['mock', 'openai-compatible'] as const;
+
+/**
+ * 网页里可修改的 provider 配置项。
+ *
+ * 启动读取（下方 `env`）与「网页保存前的校验」共用这份描述符：两处各写一份规则时，
+ * 最容易出现「界面放过、重启后起不来」或反过来「界面拦下、其实能用」的不一致。
+ */
+export const providerEnv = {
+  asr: {
+    provider: { name: 'ASR_PROVIDER', read: () => readChoice('ASR_PROVIDER', 'mock', PROVIDER_NAMES) },
+    baseUrl: { name: 'ASR_BASE_URL' },
+    apiKey: { name: 'ASR_API_KEY' },
+    model: { name: 'ASR_MODEL' },
+    timeoutMs: { name: 'ASR_TIMEOUT_MS', read: () => readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000) },
+  },
+  llm: {
+    provider: { name: 'LLM_PROVIDER', read: () => readChoice('LLM_PROVIDER', 'mock', PROVIDER_NAMES) },
+    baseUrl: { name: 'LLM_BASE_URL' },
+    apiKey: { name: 'LLM_API_KEY' },
+    model: { name: 'LLM_MODEL' },
+    timeoutMs: { name: 'LLM_TIMEOUT_MS', read: () => readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000) },
+  },
+} as const;
+
+/** 运行期覆盖（网页保存的配置）；为空时所有字段都回退到 process.env / .env。 */
+export interface ProviderEnvOverride {
+  mode?: 'mock' | 'openai-compatible';
+  baseUrl?: string;
+  apiKey?: string;
+  model?: string;
+}
+
+function pick(override: string | undefined, rawEnv: string | undefined, fallback: string): string {
+  const value = override?.trim() || rawEnv?.trim();
+  return value ? value : fallback;
+}
+
+/** 按「覆盖 > .env > 默认值」解析一组 provider 配置，规则与启动时完全一致。 */
+export function resolveProviderEnv(
+  kind: 'asr' | 'llm',
+  override: ProviderEnvOverride | null | undefined,
+) {
+  if (kind === 'asr') {
+    return {
+      provider: override?.mode ?? readChoiceFrom(process.env.ASR_PROVIDER, 'ASR_PROVIDER', 'mock', PROVIDER_NAMES),
+      baseUrl: pick(override?.baseUrl, process.env.ASR_BASE_URL, ''),
+      apiKey: pick(override?.apiKey, process.env.ASR_API_KEY, ''),
+      model: pick(override?.model, process.env.ASR_MODEL, ''),
+      timeoutMs: readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000),
+    };
+  }
+  return {
+    provider: override?.mode ?? readChoiceFrom(process.env.LLM_PROVIDER, 'LLM_PROVIDER', 'mock', PROVIDER_NAMES),
+    baseUrl: pick(override?.baseUrl, process.env.LLM_BASE_URL, 'https://api.siliconflow.cn/v1'),
+    apiKey: pick(override?.apiKey, process.env.LLM_API_KEY, ''),
+    model: pick(override?.model, process.env.LLM_MODEL, 'deepseek-ai/DeepSeek-V4-Flash'),
+    timeoutMs: readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
+  };
+}
+
 export const env = {
   nodeEnv: readString('NODE_ENV', 'development'),
   port: readNumber('PORT', 3000, 1, 65535),
@@ -80,12 +158,16 @@ export const env = {
   logLevel: readString('LOG_LEVEL', 'info'),
   databaseUrl: normalizeDatabaseUrl(readString('DATABASE_URL', 'file:../../data/learnflow.db')),
   uploadDir: resolveFromServerRoot(readString('UPLOAD_DIR', '../../storage')),
+  /** 网页保存的模型配置；相对路径以 apps/server 为基准，与 DATABASE_URL 一致。 */
+  runtimeSettingsPath: resolveFromServerRoot(
+    readString('RUNTIME_SETTINGS_PATH', '../../data/runtime-settings.json'),
+  ),
 
-  asrProvider: readChoice('ASR_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
+  asrProvider: providerEnv.asr.provider.read(),
   asrBaseUrl: readString('ASR_BASE_URL', ''),
   asrApiKey: readString('ASR_API_KEY', ''),
   asrModel: readString('ASR_MODEL', ''),
-  asrTimeoutMs: readNumber('ASR_TIMEOUT_MS', 600_000, 1_000, 3_600_000),
+  asrTimeoutMs: providerEnv.asr.timeoutMs.read(),
 
   /** 音频预处理：none 保持原行为；local-ffmpeg 走转码 + 降噪 + 按静音切分。 */
   audioProvider: readChoice('AUDIO_PROVIDER', 'none', ['none', 'local-ffmpeg'] as const),
@@ -99,11 +181,11 @@ export const env = {
   audioSegmentSeconds: readNumber('AUDIO_SEGMENT_SECONDS', 300, 0, 3_600),
   audioTimeoutMs: readNumber('AUDIO_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
 
-  llmProvider: readChoice('LLM_PROVIDER', 'mock', ['mock', 'openai-compatible'] as const),
+  llmProvider: providerEnv.llm.provider.read(),
   llmBaseUrl: readString('LLM_BASE_URL', 'https://api.siliconflow.cn/v1'),
   llmApiKey: readString('LLM_API_KEY', ''),
   llmModel: readString('LLM_MODEL', 'deepseek-ai/DeepSeek-V4-Flash'),
-  llmTimeoutMs: readNumber('LLM_TIMEOUT_MS', 120_000, 1_000, 3_600_000),
+  llmTimeoutMs: providerEnv.llm.timeoutMs.read(),
   /** SiliconFlow 推理开关：结构化抽取默认关闭，省掉思维链的延迟与 token。 */
   llmThinkingEnabled: readBoolean('LLM_THINKING_ENABLED', false),
   llmReasoningEffort: readChoice('LLM_REASONING_EFFORT', 'high', ['high', 'max'] as const),

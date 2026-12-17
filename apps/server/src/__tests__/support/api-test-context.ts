@@ -11,6 +11,10 @@ import { createMockAsrProvider, type AsrProvider } from '../../providers/asr/ind
 import type { AudioProcessor } from '../../providers/audio/index.js';
 import { createMockLlmProvider, type LlmProvider } from '../../providers/llm/index.js';
 import type { TaskQueue } from '../../services/task-queue.service.js';
+import {
+  emptyStoredSettings,
+  type StoredSettings,
+} from '../../services/settings-store.service.js';
 
 const serverRoot = fileURLToPath(new URL('../../..', import.meta.url));
 const prismaCli = join(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');
@@ -35,6 +39,10 @@ export async function createApiTestContext(
     /** 不传即关闭预处理，测试不依赖本机 ffmpeg；需要时显式注入 mock 或真实实现。 */
     audioProcessor?: AudioProcessor | null;
     transcriptionRetryDelaysMs?: readonly number[];
+    /** 不传时用一份全 mock 的内存配置，测试不会读写 data/runtime-settings.json。 */
+    settingsStore?: () => StoredSettings;
+    /** 连通性测试最小间隔；默认 0，避免用例之间互相节流。 */
+    settingsTestIntervalMs?: number;
   } = {},
 ): Promise<ApiTestContext> {
   const tempRoot = join(serverRoot, '.tmp-tests');
@@ -69,6 +77,9 @@ export async function createApiTestContext(
     llmProvider: options.llmProvider ?? createMockLlmProvider(),
     audioProcessor: options.audioProcessor ?? null,
     transcriptionRetryDelaysMs: options.transcriptionRetryDelaysMs ?? [0, 0, 0],
+    // 模型配置默认走内存：否则开发者本机保存过的运行期配置会串进接口测试。
+    settingsStore: options.settingsStore ?? (() => emptyStoredSettings()),
+    settingsTestIntervalMs: options.settingsTestIntervalMs ?? 0,
   });
   // 转写任务结束后才会投递结构化任务，因此先等转写空闲，再等结构化空闲。
   const waitForIdle = async (): Promise<void> => {
