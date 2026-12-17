@@ -39,7 +39,9 @@ pnpm --filter @learnflow/server exec vitest run src/__tests__/acceptance.suite.t
 
 ## 2. 手工验收（界面，必须做）
 
-前置：`pnpm install` → `Copy-Item apps/server/.env.example apps/server/.env` → `pnpm db:migrate` → `pnpm db:seed` → `pnpm dev`，打开 <http://localhost:5173>。
+前置：`pnpm install` → `Copy-Item apps/server/.env.example apps/server/.env` → `pnpm db:migrate` → `pnpm dev`，打开 <http://localhost:5173>。
+
+新库迁移后**录音列表为空**（仓库不再写入任何演示/示例录音）；首次进页面应看到空态与「上传录音」入口。
 
 ### 2.1 主链路
 
@@ -47,7 +49,7 @@ pnpm --filter @learnflow/server exec vitest run src/__tests__/acceptance.suite.t
 | --- | --- | --- |
 | M-01 | 上传 ≤200 MB 的 mp3 或 wav，标题留空提交 | 提示标题必填，不发起请求 |
 | M-02 | 上传正常音频，观察列表与详情 | 状态从「上传中 → 转写中 → 整理中 → 可用」推进，无需手动刷新 |
-| M-03 | 打开 seed 的「[演示] 操作系统：进程与线程」 | 详情、转写三段、2 知识点、2 待办、2 卡片都能展示 |
+| M-03 | 打开刚上传并处理完成的录音 | 详情、转写分段、知识点、待办、卡片都能展示 |
 | M-04 | 点击转写第 2 段 | 播放器跳到 `12s` 附近并从该处开始播放 |
 | M-05 | 拖动进度条到末尾后回拖 | 继续播放，无卡死、无控制台报错 |
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createLlmProvider, isSiliconFlowBaseUrl } from '../index.js';
+import { createLlmProvider, isLlmConfiguredForReal, isSiliconFlowBaseUrl } from '../index.js';
 
 describe('isSiliconFlowBaseUrl', () => {
   it('识别 SiliconFlow 的官方域名', () => {
@@ -72,5 +72,11 @@ describe('createLlmProvider', () => {
     expect(() => createLlmProvider({ provider: 'unknown' } as never)).toThrow(
       '未知的 LLM provider',
     );
+  });
+});
+
+describe('isLlmConfiguredForReal', () => {
+  it('默认配置是 mock，不算真实整理', () => {
+    expect(isLlmConfiguredForReal()).toBe(false);
   });
 });

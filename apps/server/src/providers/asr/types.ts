@@ -49,6 +49,8 @@ export interface AsrProviderErrorOptions {
   /** true 表示 service 层可以按 2s/8s/20s 退避自动重试。 */
   retryable: boolean;
   status?: number;
+  /** 供应商返回的短原因（已截断），用于区分 401 与「模型名不存在」。 */
+  reason?: string | null;
   cause?: unknown;
 }
 
@@ -57,6 +59,7 @@ export class AsrProviderError extends Error {
   readonly kind: AsrFailureKind;
   readonly retryable: boolean;
   readonly status: number | null;
+  readonly reason: string | null;
 
   constructor(message: string, options: AsrProviderErrorOptions) {
     super(message, { cause: options.cause });
@@ -64,6 +67,7 @@ export class AsrProviderError extends Error {
     this.kind = options.kind;
     this.retryable = options.retryable;
     this.status = options.status ?? null;
+    this.reason = options.reason ?? null;
   }
 }
 

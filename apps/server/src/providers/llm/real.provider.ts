@@ -62,24 +62,25 @@ function readUpstreamReason(body: string): string | null {
 
 function httpFailure(status: number, reason: string | null = null): LlmProviderError {
   const message = reason ? `LLM 服务返回 ${status}：${reason}` : `LLM 服务返回 ${status}`;
+  const detail = reason === null ? {} : { reason };
   if (status === 402) {
     // 余额不足属于账户问题，重试不会自愈。
-    return new LlmProviderError(message, { kind: 'client', retryable: false, status });
+    return new LlmProviderError(message, { kind: 'client', retryable: false, status, ...detail });
   }
   if (status === 408) {
-    return new LlmProviderError(message, { kind: 'timeout', retryable: true, status });
+    return new LlmProviderError(message, { kind: 'timeout', retryable: true, status, ...detail });
   }
   if (status === 429) {
-    return new LlmProviderError(message, { kind: 'rate_limited', retryable: true, status });
+    return new LlmProviderError(message, { kind: 'rate_limited', retryable: true, status, ...detail });
   }
   if (status >= 500) {
-    return new LlmProviderError(message, { kind: 'server', retryable: true, status });
+    return new LlmProviderError(message, { kind: 'server', retryable: true, status, ...detail });
   }
   // 409/425 表示供应商侧暂时不可用，按可重试处理；其余 4xx 是请求本身有问题。
   if (status === 409 || status === 425) {
-    return new LlmProviderError(message, { kind: 'server', retryable: true, status });
+    return new LlmProviderError(message, { kind: 'server', retryable: true, status, ...detail });
   }
-  return new LlmProviderError(message, { kind: 'client', retryable: false, status });
+  return new LlmProviderError(message, { kind: 'client', retryable: false, status, ...detail });
 }
 
 function invalidResponse(message: string, cause?: unknown): LlmProviderError {

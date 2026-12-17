@@ -16,6 +16,12 @@ describe('HTTP 基础能力', () => {
     );
   });
 
+  it('健康检查返回 provider 模式，前端据此提示演示模式', async () => {
+    const response = await request(app).get('/api/v1/health').expect(200);
+
+    expect(response.body.data.providers).toEqual({ asr: 'mock', llm: 'mock' });
+  });
+
   it('透传合法 request id，便于串联日志', async () => {
     const response = await request(app)
       .get('/api/v1/health')

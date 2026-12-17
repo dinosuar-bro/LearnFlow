@@ -28,6 +28,14 @@ export interface HealthDto {
   uptimeSeconds?: number;
   /** 数据库探测结果；未配置探测时不返回。 */
   db?: 'ok' | 'error';
+  /**
+   * ASR / LLM 是否为 mock。mock 返回固定示例内容，与上传的音频无关；
+   * 前端据此提示「演示模式」，避免把示例转写当成真实结果。
+   */
+  providers?: {
+    asr: 'mock' | 'real';
+    llm: 'mock' | 'real';
+  };
 }
 
 /** 前端识别失败响应时使用，避免把外部报文当成错误体。 */

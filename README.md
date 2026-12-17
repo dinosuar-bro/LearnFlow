@@ -35,13 +35,11 @@ pnpm install
 Copy-Item apps/server/.env.example apps/server/.env
 Copy-Item apps/web/.env.example apps/web/.env
 
-# 生成 Prisma Client 并构建 shared：db:* / dev / test 之外的第一步需要它们，
-# 否则干净克隆执行 db:seed 会报「找不到 src/generated/prisma」或 shared/dist。
+# 生成 Prisma Client 并构建 shared：db:* / dev / test 之外的第一步需要它们。
 pnpm db:generate
 pnpm build
 
 pnpm db:migrate
-pnpm db:seed
 
 pnpm dev
 ```
@@ -56,7 +54,8 @@ pnpm dev
 
 > 未复制 `.env` 也能启动：`DATABASE_URL` 默认解析到仓库根目录 `data/learnflow.db`，`UPLOAD_DIR` 默认解析到 `storage/`。复制模板便于后续配置 ASR/LLM。
 
-> `pnpm db:seed` 写入的演示录音自带一条 52 秒的占位 WAV（seed 时生成，不进仓库），用于验证详情页播放与分段定位；真实 ASR/LLM 结果需要用你自己的音频上传。
+> 新库迁移后**录音列表是空的**：仓库不写入任何演示/示例录音，第一次打开看到空态即正常，点「上传录音」即可开始。
+> `pnpm db:seed` 现在只用于清理旧版本留下的演示数据（见下方「常见问题」），新装环境不必执行。
 
 ## 模型服务与 API 配置
 
@@ -73,6 +72,28 @@ pnpm dev
 | `AUDIO_PROVIDER` | `none` | 审计音频预处理；`local-ffmpeg` 才转码/降噪/切分 |
 
 **只想先看界面**：保持三个都填 `mock`，按快速开始跑即可，不需要任何密钥。
+
+### 推荐：在网页里配置（不用改 .env、不用重启）
+
+1. 打开 <http://localhost:5173>，点页头右上角**「模型配置」**（演示模式横幅里的「去配置模型」是同一个入口）；
+2. 对「内容整理」和「语音转写」分别：切到**真实调用** → 选供应商预设或填接口地址 → **粘贴 API 密钥** → 填/选模型名；
+3. 点**「保存并测试连接」**：保存后立即生效（之后上传的录音就用新配置），并自动真调一次供应商验证密钥；
+4. 弹窗里每个 provider 也有单独的**「测试连接」**，只验证当前填写内容、不保存。
+
+几条与安全相关的设计：
+
+- 密钥输入框是密码框，**只显示圆点**，不提供「查看明文」；页面上只会出现打码后的尾号（如 `sk-****1234`）；
+- 密钥只存在本机后端，接口**只返回打码值**（响应带 `Cache-Control: no-store`），不会进入前端 bundle、日志或错误响应；
+- 落盘位置是 `data/runtime-settings.json`（`data/` 已在 `.gitignore` 中，文件权限 0600），**不会改写你的 `.env`**；
+- 保存过的字段优先级高于 `.env`；没填的项继续沿用 `.env`。想全部回退，点弹窗左下角**「恢复为 .env 配置」**。
+
+> 若保存时提示「配置已在本次运行中生效，但写入文件失败」，说明该文件不可写（目录只读等）：
+> 当前进程仍会用新配置，但重启后会丢失，请改用下面的 `.env` 方式。
+
+### 备选：写进 `.env`
+
+不方便用界面时（例如只想用命令行部署），`.env` 仍然是完整可用的配置来源。
+注意后端**只在启动时读取 `.env`**，改完需要重启 `pnpm dev`。
 
 ### 配置真实 ASR
 
@@ -142,20 +163,26 @@ LLM_THINKING_ENABLED=false
 ### 配置检查清单
 
 - [ ] `.env` 没有被提交（`.gitignore` 已忽略，只提交 `.env.example`）；
-- [ ] 改完 `.env` 后重启 `pnpm dev`（后端只在启动时读取）；
+- [ ] 用网页「模型配置」保存的配置**立即生效**，不需要重启；只有改 `.env` 才需要重启 `pnpm dev`（后端只在启动时读取）；
 - [ ] `ASR_PROVIDER` / `LLM_PROVIDER` 改成 `openai-compatible` 时，`*_BASE_URL` / `*_API_KEY` / `*_MODEL` 三项必须都非空，否则启动直接报错（不会静默退化）；
+- [ ] 界面里点过「测试连接」并通过，再上传一条真人讲解的音频验证端到端；
 - [ ] 上传一条真人讲解的音频，等状态变「已完成」，知识点与卡片有真实内容，即说明两个 provider 都通了；
-- [ ] 密钥只放在 `apps/server/.env`，不会进入前端 bundle、日志与错误响应。
+- [ ] 密钥只放在 `apps/server/.env` 或 `data/runtime-settings.json`，不会进入前端 bundle、日志与错误响应。
 
 ### 常见问题
 
 | 现象 | 原因与处理 |
 | --- | --- |
 | 启动报「必须配置 LLM_API_KEY」 | 选了 `openai-compatible` 但缺键；补齐或改回 `mock` |
+| 网页保存提示「写入文件失败」 | `data/runtime-settings.json` 不可写；当前进程仍生效，但重启会丢失，请改用 `.env` |
+| 测试连接提示「密钥无效或没有该模型的权限」 | 供应商返回 401/403/402：核对密钥、余额与是否开通了该模型 |
+| 测试连接提示「找不到这个模型名」 | 模型名写错或不支持 JSON 输出；对照供应商控制台的模型列表 |
+| 测试连接提示「接口地址不正确」 | 404：地址多/少了路径，注意是否应带 `/v1` |
+| 测试连接提示「模型没有按约定返回 JSON 结构」 | 该模型不支持 `response_format: json_object`，换模型 |
 | 转写失败、错误码 `ASR_FAILED` | 密钥/额度/模型名不对，或供应商 4xx；查后端日志 |
 | 整理失败、错误码 `LLM_FAILED` | 模型没按 JSON 输出或缺少字段；点「重试整理」，或换支持 `json_object` 的模型 |
 | 转写有文本但只有一个 `00:00` 分段 | 该 ASR 模型不返回分段，服务已自动兜底成单条全时段分段；要按句定位请换返回 `segments` 的模型 |
-| 想清除真实调用痕迹 | 把两个 `*_PROVIDER` 改回 `mock` 后重启 |
+| 想清除真实调用痕迹 | 网页里点「恢复为 .env 配置」，或把两个 `*_PROVIDER` 改回 `mock` 后重启 |
 
 ## 常用脚本
 
@@ -168,7 +195,7 @@ LLM_THINKING_ENABLED=false
 | `pnpm test`                                                       | 运行各包 Vitest 测试（当前 247 个）         |
 | `pnpm db:generate`                                                | 生成 Prisma Client                          |
 | `pnpm db:migrate`                                                 | 应用已提交的迁移（`prisma migrate deploy`） |
-| `pnpm db:seed`                                                    | 写入幂等演示数据                            |
+| `pnpm db:seed`                                                    | 清理旧版本遗留的演示数据（幂等，新库无需执行） |
 | `pnpm db:reset`                                                   | **清空数据库并重放迁移**，仅本地使用        |
 | `pnpm format` / `pnpm format:check`                               | Prettier 写入 / 检查                        |
 | `pnpm --filter @learnflow/web dev`                                | 只启动前端                                  |
@@ -203,7 +230,7 @@ LearnFlow/
 │        ├─ providers/      # ASR / LLM 适配层（Mock 与 OpenAI 兼容）
 │        ├─ repositories/   # 唯一接触 Prisma 的数据访问层
 │        ├─ routes/         # 只做参数校验与调用 service
-│        └─ services/       # 录音生命周期、转写编排、结构化抽取、学习内容、演示音频生成
+│        └─ services/       # 录音生命周期、转写编排、结构化抽取、学习内容
 ├─ packages/
 │  └─ shared/               # 前后端共享 DTO、错误码、枚举、上限
 ├─ docs/
@@ -224,7 +251,7 @@ LearnFlow/
 - **错误体**：失败统一 `{ error: { code, message, details? } }`；错误码与 HTTP 状态映射在 `packages/shared/src/errors.ts`。
 - **成功体**：`{ data }`，列表可附 `{ meta: { nextCursor, hasMore } }`。
 - **迁移**：`apps/server/prisma/migrations/<timestamp>_0001_init`，只追加、不改已应用迁移。
-- **seed**：固定 ID 写入一条演示录音/转写/知识点/待办/卡片，重复执行不重复写入；同时校验并补齐演示音频（`recordings/<id>/original.wav`）。
+- **seed**：删除早期版本写入的固定 ID 演示录音（级联清理转写/知识点/待办/卡片）及其音频目录，重复执行无副作用；迁移本身不写入任何业务数据。
 - **生成客户端**：`apps/server/src/generated/prisma` 不入库，由 `prisma generate` 重建（`typecheck` / `build` / `test` / `dev` 前自动执行）。
 
 ## P2 录音 API
@@ -288,13 +315,13 @@ pnpm test
 ```
 
 - 共享契约测试：错误码映射、状态枚举、音频上限、抽取上限、错误体识别；
-- 数据库测试：空库迁移 → seed → 重复 seed 幂等 → 查询 → 删除知识点置空来源 → 删除录音级联清理；
+- 数据库测试：空库迁移后无任何录音 → 建录音查询 → 删除知识点置空来源 → 删除录音级联清理；seed 清理历史演示数据且幂等；
 - HTTP 测试：健康检查、requestId 透传、404、非法 JSON、CORS 白名单；
 - 录音 API 测试：上传/列表/详情/删除、415/413 与临时文件清理、游标分页与状态筛选、Range 206/416、删除级联；
 - 转写与结构化测试：ASR/LLM provider、状态机、队列、自动重试、转写分段校验、提示词安全边界、Schema 校验、切窗去重、事务回滚、内容 API、按阶段重试；
 - P4 验收：AC-01（10 分钟 WAV 完整链路）、AC-05（非法 LLM 输出与重试）、AC-09（待办勾选与卡片自评）；
 - P5 验收：知识点编辑/排序、乐观锁冲突、手动编辑覆盖保护、安全响应头、路径穿越回归、重启恢复、AC-02～AC-09/AC-12 回归（12 个用例）；
-- P6 验收：`acceptance.suite.test.ts` 单实例顺序回归 AC-01～AC-09、AC-12（13 个用例）；`demo-audio.test.ts` 保证 seed 演示录音可播放、可 Range 切分；
+- P6 验收：`acceptance.suite.test.ts` 单实例顺序回归 AC-01～AC-09、AC-12（13 个用例）；
 - 工具单测：Range 解析、音频扩展名/MIME/magic bytes 识别、文件名清洗；
 - 前端页面验证：本机启动 `pnpm dev` 后，在 <http://localhost:5173> 走通上传、转写阅读、知识点编辑/排序、待办勾选、卡片翻面与自评；截图见各阶段实施记录。
 
