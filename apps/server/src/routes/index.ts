@@ -17,6 +17,7 @@ export interface ApiRouterOptions {
   enqueueExtraction: (recordingId: string) => void;
   /** 每次请求实时求值：网页保存配置后健康检查要立刻反映新模式。 */
   providers: () => NonNullable<HealthDto['providers']>;
+  isDemoDefault?: (kind: 'asr' | 'llm') => boolean;
   settings: SettingsService;
   onSettingsChanged: () => void;
   /** 连通性测试最小间隔；测试传 0。 */
@@ -27,7 +28,11 @@ export interface ApiRouterOptions {
 export function createApiRouter(options: ApiRouterOptions): Router {
   const router = Router();
 
-  router.use('/health', createHealthRouter({ getDb: options.getDb, providers: options.providers }));
+  router.use('/health', createHealthRouter({
+    getDb: options.getDb,
+    providers: options.providers,
+    ...(options.isDemoDefault ? { isDemoDefault: options.isDemoDefault } : {}),
+  }));
   router.use(
     '/settings',
     createSettingsRouter({

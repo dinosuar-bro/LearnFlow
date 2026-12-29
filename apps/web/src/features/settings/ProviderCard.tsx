@@ -1,8 +1,11 @@
-import { Alert, AutoComplete, Button, Input, Segmented, Space, Tag, Typography } from 'antd';
+import { Alert, App, AutoComplete, Button, Input, Segmented, Space, Tag, Typography } from 'antd';
 import type { ProviderKind, TestConnectionResultDto } from '@learnflow/shared';
 import { PROVIDER_KIND_LABELS } from '@learnflow/shared';
 import type { ProviderPreset } from './presets';
-import { matchPreset } from './presets';
+import { matchPreset, modelNotesFor } from './presets';
+import { useModelReadiness } from '../../hooks/useModelReadiness';
+import { useModelSettings } from '../../hooks/useModelSettings';
+import { useModelSettingsLauncher } from '../../hooks/model-settings-context';
 import {
   KEY_PLACEHOLDER_SAVED,
   keySourceLabel,
@@ -31,6 +34,10 @@ function errorOf(errors: FieldError[], field: string): string | null {
 }
 
 function StatusHint({ result }: { result: TestConnectionResultDto | null }) {
+  const readiness = useModelReadiness();
+  const query = useModelSettings();
+  const launcher = useModelSettingsLauncher();
+  const { message } = App.useApp();
   if (!result) {
     return null;
   }
@@ -53,7 +60,36 @@ function StatusHint({ result }: { result: TestConnectionResultDto | null }) {
   if (result.status === 'not_configured') {
     return <Alert type="info" showIcon message={result.message} />;
   }
-  return <Alert type="error" showIcon message="连接失败" description={result.message} />;
+  // 密钥本身没问题，只是无权做这次请求（多半是模型填错）：用警告而非「连接失败」，别让人去换密钥。
+  if (result.reason === 'permission') {
+    return <Alert type="warning" showIcon message="密钥可用，但这次请求被拒绝" description={result.message} />;
+  }
+  if (readiness?.realOnly) {
+    const inspectSaved = () => {
+      if (!launcher) {
+        return;
+      }
+      launcher.open();
+      void message.error(query.data?.[result.kind].issues.join('；') || '请检查已保存的地址、密钥与模型名。');
+    };
+    return (
+      <Alert
+        type="error"
+        showIcon
+        message="连接失败"
+        description={`${result.message} 已保存的配置仍用于后续任务。`}
+        action={<Button size="small" onClick={inspectSaved}>检查已保存的配置</Button>}
+      />
+    );
+  }
+  return (
+    <Alert
+      type="error"
+      showIcon
+      message="连接失败"
+      description={result.message}
+    />
+  );
 }
 
 /**
@@ -76,6 +112,7 @@ export default function ProviderCard({
 }: ProviderCardProps) {
   const label = PROVIDER_KIND_LABELS[kind];
   const preset = matchPreset(presets, values.baseUrl);
+  const modelNotes = modelNotesFor(presets, values.baseUrl, values.model);
   const isMock = values.mode === 'mock';
   const hasSavedKey = savedKeyMasked !== null;
   const sourceText = keySourceLabel(savedKeySource);
@@ -96,9 +133,7 @@ export default function ProviderCard({
         <div>
           <h3 className="text-base font-semibold text-slate-900">{label}</h3>
           <Text type="secondary" className="text-xs">
-            {kind === 'llm'
-              ? '把转写整理成知识点、待办与复习卡片'
-              : '把课堂录音转成带时间戳的文字'}
+            {kind === 'llm' ? '把转写整理成知识点、待办与复习卡片' : '把课堂录音转成带时间戳的文字'}
           </Text>
         </div>
         <Segmented
@@ -232,9 +267,7 @@ export default function ProviderCard({
               value={values.model}
               placeholder={preset?.models[0] ?? '填写供应商提供的模型名'}
               onChange={(value) => onChange({ model: value })}
-              options={
-                preset ? preset.models.map((model) => ({ value: model })) : []
-              }
+              options={preset ? preset.models.map((model) => ({ value: model })) : []}
               disabled={testing}
             />
             {errorOf(errors, `${kind}.model`) ? (
@@ -244,9 +277,9 @@ export default function ProviderCard({
             ) : null}
           </div>
 
-          {preset?.note ? (
-            <Alert type="warning" showIcon message={preset.note} className="!py-2" />
-          ) : null}
+          {modelNotes.map((note) => (
+            <Alert key={note} type="warning" showIcon message={note} className="!py-2" />
+          ))}
 
           <div className="flex items-center gap-3">
             <Button onClick={onTest} loading={testing} disabled={testing}>

@@ -1,4 +1,9 @@
-import { TEXT_LIMITS, type ErrorCode, type RecordingStatus } from '@learnflow/shared';
+import {
+  EXTRACTION_LIMITS,
+  TEXT_LIMITS,
+  type ErrorCode,
+  type RecordingStatus,
+} from '@learnflow/shared';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { AppError } from '../lib/app-error.js';
 import {
@@ -6,7 +11,12 @@ import {
   mergeExtractionResults,
   type ExtractionSegment,
 } from '../lib/extraction-window.js';
-import { parseExtractionResult, type ExtractionResult } from '../lib/schema/extraction.js';
+import {
+  isPlainTextReply,
+  parseExtractionResult,
+  type ExtractedFlashcard,
+  type ExtractionResult,
+} from '../lib/schema/extraction.js';
 import { logger, toLogError } from '../lib/logger.js';
 import { LlmProviderError, type LlmProvider } from '../providers/llm/index.js';
 import { createFlashcardRepository } from '../repositories/flashcard.repository.js';
@@ -28,6 +38,9 @@ export interface ExtractionService {
 }
 
 type RecordingRepository = ReturnType<typeof createRecordingRepository>;
+
+/** 纯文本降级时每张卡片的背面字数上限：卡片背面本就短，原文按段切断即可。 */
+const PLAIN_TEXT_SEGMENTS_PER_CARD = 2;
 
 interface FailureInfo {
   code: ErrorCode;
@@ -60,6 +73,67 @@ function truncateMessage(message: string): string {
   return message.length > TEXT_LIMITS.recordingErrorMessage
     ? `${message.slice(0, TEXT_LIMITS.recordingErrorMessage - 1)}…`
     : message;
+}
+
+/**
+ * 模型没有按约定回 JSON、只回了一整段文字时的兜底。
+ *
+ * 这不算失败：用户至少能拿到整理后的正文，而不是一条「内容整理失败」。
+ * 知识点按窗口分段压成一条「课堂要点」，卡片按分段对半切，待办留空（没法从自由文本可靠识别）。
+ * 文本取自转写原文而不是模型回复，保证与录音对得上、也不会把模型闲聊写进学习资料。
+ */
+function plainTextFallbackResult(
+  segments: ExtractionSegment[],
+  recordingTitle: string,
+): ExtractionResult {
+  const body = segments
+    .map((segment) => segment.text.trim())
+    .filter(Boolean)
+    .join('\n');
+  if (!body) {
+    return { knowledgePoints: [], todos: [], flashcards: [] };
+  }
+
+  const maxContent = TEXT_LIMITS.knowledgePointContent;
+  const content = body.length > maxContent ? `${body.slice(0, maxContent - 1)}…` : body;
+
+  const flashcards: ExtractedFlashcard[] = [];
+  for (
+    let index = 0;
+    index < segments.length && flashcards.length < EXTRACTION_LIMITS.flashcardsPerWindow;
+    index += PLAIN_TEXT_SEGMENTS_PER_CARD
+  ) {
+    const pair = segments.slice(index, index + PLAIN_TEXT_SEGMENTS_PER_CARD);
+    const first = pair[0];
+    if (!first) {
+      continue;
+    }
+    const back = pair
+      .map((segment) => segment.text.trim())
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, TEXT_LIMITS.flashcardBack);
+    if (!back) {
+      continue;
+    }
+    flashcards.push({
+      front: first.text.trim().slice(0, TEXT_LIMITS.flashcardFront),
+      back,
+      sourceKnowledgePointId: null,
+    });
+  }
+
+  return {
+    knowledgePoints: [
+      {
+        title: recordingTitle.slice(0, TEXT_LIMITS.knowledgePointTitle),
+        content,
+        sourceSegmentId: null,
+      },
+    ],
+    todos: [],
+    flashcards,
+  };
 }
 
 /**
@@ -277,6 +351,7 @@ export function createExtractionService(options: ExtractionServiceOptions): Extr
         });
 
         const results: ExtractionResult[] = [];
+        let plainTextWindows = 0;
         for (const window of windows) {
           const prompt = buildExtractionPrompt({
             recordingTitle: recording.title,
@@ -289,7 +364,21 @@ export function createExtractionService(options: ExtractionServiceOptions): Extr
             systemPrompt: prompt.system,
             userPrompt: prompt.user,
           });
+          if (isPlainTextReply(payload)) {
+            plainTextWindows += 1;
+            results.push(plainTextFallbackResult(window.segments, recording.title));
+            continue;
+          }
           results.push(parseExtractionResult(payload));
+        }
+        if (plainTextWindows > 0) {
+          logger.warn('extraction_plain_text_fallback', {
+            recordingId,
+            provider: options.provider.name,
+            model: options.provider.model,
+            plainTextWindows,
+            windowCount: windows.length,
+          });
         }
 
         const merged = mergeExtractionResults(results);

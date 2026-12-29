@@ -105,6 +105,31 @@ function validateKey(value: string): string | null {
 }
 
 /**
+ * 对话模型名里才会出现的片段。语音转写模型（whisper / sensevoice / paraformer / asr …）
+ * 都不会命中，因此这里只用来识别「明显填错了」的情况，不作为语音模型的准入白名单。
+ */
+const CHAT_MODEL_PATTERNS: readonly RegExp[] = [
+  /deepseek-(chat|reasoner|v\d|coder)/iu,
+  /\bgpt-(4|3\.5|5)/iu,
+  /^o[134](-|$)/iu,
+  /qwen(\d|-(plus|max|turbo|vl))/iu,
+  /(^|[/-])(glm|llama|mistral|mixtral|claude|gemini|moonshot|kimi|ernie|yi)(-|$|[\d.:])/iu,
+];
+
+/** 明显是对话模型而非语音模型时返回提示语；无法判断返回 null（宁可放过，不误杀自定义模型）。 */
+export function detectChatModelAsr(model: string): string | null {
+  const normalized = model.trim();
+  if (!normalized) {
+    return null;
+  }
+  const hit = CHAT_MODEL_PATTERNS.some((pattern) => pattern.test(normalized));
+  if (!hit) {
+    return null;
+  }
+  return `「${normalized}」看起来是对话模型，语音模型不能用它，否则语音接口会返回 403 无权操作；请填写供应商的语音转写模型（如 FunAudioLLM/SenseVoiceSmall、whisper-1）`;
+}
+
+/**
  * 用 provider 工厂做最终校验：规则只有一处事实来源，
  * 避免出现「界面放过、重启后起不来」的两套校验。
  */
@@ -144,7 +169,17 @@ export function describeIssues(kind: ProviderKind, settings: StoredProviderSetti
     settings.model ? null : '请填写模型名称',
   ].filter((item): item is string => item !== null);
 
-  return issues.length > 0 ? issues : providerConfigIssue(kind, settings);
+  if (issues.length > 0) {
+    return issues;
+  }
+  // 只提示不阻断：供应商的模型命名太杂，误判成「不能保存」比漏提示更难收拾。
+  if (kind === 'asr') {
+    const chatModelHint = detectChatModelAsr(settings.model);
+    if (chatModelHint) {
+      return [chatModelHint];
+    }
+  }
+  return providerConfigIssue(kind, settings);
 }
 
 /**

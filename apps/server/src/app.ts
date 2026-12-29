@@ -89,9 +89,7 @@ export function createApp(options: AppOptions = {}): Express {
  * 注入 provider 的测试按注入值判断，不读运行期配置。
  */
 export function resolveProviderModes(providers: ProviderRegistry): ProviderModes {
-  const asrIsMock = providers.asr().name === 'mock';
-  const llmIsMock = providers.llm().name === 'mock';
-  return { asr: asrIsMock ? 'mock' : 'real', llm: llmIsMock ? 'mock' : 'real' };
+  return providers.modes();
 }
 
 /** 只在启动与配置变更时提示一次，让用户知道接下来看到的转写/知识点与上传的音频无关。 */
@@ -208,6 +206,7 @@ export function createAppRuntime(options: AppOptions = {}): AppRuntime {
         extractionQueue.enqueue(recordingId);
       },
       providers: () => resolveProviderModes(providers),
+      isDemoDefault: (kind) => settings.resolve(kind).settings.apiKey === '',
       settings,
       onSettingsChanged: () => {
         const modes = resolveProviderModes(providers);

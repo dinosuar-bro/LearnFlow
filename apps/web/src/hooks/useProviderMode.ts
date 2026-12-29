@@ -4,7 +4,7 @@ import { fetchHealth } from '../api/health';
 export interface ProviderMode {
   asr: 'mock' | 'real';
   llm: 'mock' | 'real';
-  /** 任一环节是 mock 即为 true。 */
+  /** 任一环节没有可实际调用的真实 provider 即为 true。 */
   isMock: boolean;
 }
 
@@ -23,6 +23,6 @@ export function useProviderMode(): ProviderMode | null {
   return {
     asr: data.providers.asr,
     llm: data.providers.llm,
-    isMock: data.providers.asr === 'mock' || data.providers.llm === 'mock',
+    isMock: data.providers.asr !== 'real' || data.providers.llm !== 'real',
   };
 }
