@@ -261,4 +261,39 @@ describe('settings service', () => {
     });
     expect(issues[0]).toContain('账号密码');
   });
+
+  it('describeIssues 发现语音模型填成了对话模型', () => {
+    const issues = describeIssues('asr', {
+      mode: 'openai-compatible',
+      baseUrl: 'https://api.siliconflow.cn/v1',
+      apiKey: SECRET,
+      model: 'deepseek-ai/DeepSeek-V4-Flash',
+    });
+    expect(issues[0]).toContain('对话模型');
+    expect(issues[0]).toContain('SenseVoiceSmall');
+  });
+
+  it('describeIssues 不误伤语音模型与自定义模型名', () => {
+    for (const model of ['FunAudioLLM/SenseVoiceSmall', 'whisper-1', 'whisper-large-v3']) {
+      expect(
+        describeIssues('asr', {
+          mode: 'openai-compatible',
+          baseUrl: 'https://api.siliconflow.cn/v1',
+          apiKey: SECRET,
+          model,
+        }),
+      ).toEqual([]);
+    }
+  });
+
+  it('LLM 用对话模型时不报「对话模型」提示', () => {
+    expect(
+      describeIssues('llm', {
+        mode: 'openai-compatible',
+        baseUrl: 'https://api.deepseek.com/v1',
+        apiKey: SECRET,
+        model: 'deepseek-chat',
+      }),
+    ).toEqual([]);
+  });
 });
