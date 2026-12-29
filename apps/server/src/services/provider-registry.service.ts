@@ -16,6 +16,8 @@ import type { SettingsService } from './settings.service.js';
 export interface ProviderRegistry {
   asr(): AsrProvider;
   llm(): LlmProvider;
+  /** 与下一次任务将取用的模式一致，但不创建 provider，避免顺手触发启动日志。 */
+  modes(): { asr: 'mock' | 'real'; llm: 'mock' | 'real' };
   /** 保存成功后调用，使下一次取用重建实例。 */
   invalidate(): void;
 }
@@ -31,6 +33,18 @@ export function createProviderRegistry(options: ProviderRegistryOptions): Provid
   let version = 0;
   let asrCache: { version: number; provider: AsrProvider } | null = null;
   let llmCache: { version: number; provider: LlmProvider } | null = null;
+
+  function isReal(kind: 'asr' | 'llm'): boolean {
+    const fixedProvider = fixed?.[kind];
+    const cache = kind === 'asr' ? asrCache : llmCache;
+    if (fixedProvider) {
+      return fixedProvider.name !== 'mock';
+    }
+    if (cache?.version === version) {
+      return cache.provider.name !== 'mock';
+    }
+    return settings.resolve(kind).mode === 'openai-compatible' && settings.getDto()[kind].ready;
+  }
 
   return {
     asr(): AsrProvider {
@@ -79,6 +93,13 @@ export function createProviderRegistry(options: ProviderRegistryOptions): Provid
         model: resolved.settings.model,
       });
       return provider;
+    },
+
+    modes(): { asr: 'mock' | 'real'; llm: 'mock' | 'real' } {
+      return {
+        asr: isReal('asr') ? 'real' : 'mock',
+        llm: isReal('llm') ? 'real' : 'mock',
+      };
     },
 
     invalidate(): void {

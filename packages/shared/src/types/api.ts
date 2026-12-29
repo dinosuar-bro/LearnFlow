@@ -1,3 +1,4 @@
+import type { ProviderKind } from './settings.js';
 import { isErrorCode } from '../errors.js';
 import type { ApiErrorBody } from '../errors.js';
 
@@ -36,6 +37,8 @@ export interface HealthDto {
     asr: 'mock' | 'real';
     llm: 'mock' | 'real';
   };
+  /** 真实接口模式下是否仍使用默认演示配置，不代表已配置供应商。 */
+  demoDefaults?: Record<ProviderKind, boolean>;
 }
 
 /** 前端识别失败响应时使用，避免把外部报文当成错误体。 */
