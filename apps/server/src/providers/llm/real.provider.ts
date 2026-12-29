@@ -48,8 +48,22 @@ function readUpstreamReason(body: string): string | null {
   try {
     const parsed = JSON.parse(body) as unknown;
     if (isRecord(parsed)) {
-      const message = typeof parsed.message === 'string' ? parsed.message : null;
-      const code = typeof parsed.code === 'number' ? parsed.code : null;
+      const nested = isRecord(parsed.error) ? parsed.error : null;
+      const message =
+        typeof nested?.message === 'string'
+          ? nested.message
+          : typeof parsed.message === 'string'
+            ? parsed.message
+            : typeof parsed.detail === 'string'
+              ? parsed.detail
+              : null;
+      const rawCode = nested?.code ?? parsed.code;
+      let code: string | null = null;
+      if (typeof rawCode === 'number') {
+        code = String(rawCode);
+      } else if (typeof rawCode === 'string' && rawCode.trim()) {
+        code = rawCode.trim();
+      }
       if (message) {
         return code === null ? message.slice(0, 120) : `${code} ${message}`.slice(0, 140);
       }
@@ -71,7 +85,12 @@ function httpFailure(status: number, reason: string | null = null): LlmProviderE
     return new LlmProviderError(message, { kind: 'timeout', retryable: true, status, ...detail });
   }
   if (status === 429) {
-    return new LlmProviderError(message, { kind: 'rate_limited', retryable: true, status, ...detail });
+    return new LlmProviderError(message, {
+      kind: 'rate_limited',
+      retryable: true,
+      status,
+      ...detail,
+    });
   }
   if (status >= 500) {
     return new LlmProviderError(message, { kind: 'server', retryable: true, status, ...detail });
@@ -194,13 +213,18 @@ function parseCompletion(payload: unknown): unknown {
   }
 
   try {
-    const parsed = JSON.parse(content) as unknown;
-    // 对方回复内容本身是 JSON，但不是业务对象时，仍按错误的结构交给调用方处理。
-    if (typeof parsed !== 'string' || !/\S/u.test(parsed)) {
-      return parsed;
-    }
+    return JSON.parse(content) as unknown;
   } catch {
-    // 自由文本由调用方决定是否降级。
+    // 落到归一逻辑。
+  }
+
+  const normalized = extractJsonText(content);
+  if (normalized !== content) {
+    try {
+      return JSON.parse(normalized) as unknown;
+    } catch {
+      // 截出来的片段仍不是合法 JSON，按纯文本处理。
+    }
   }
   return content;
 }
