@@ -137,9 +137,9 @@ export default function ModelSettingsModal({
       setErrors([]);
       void message.success('配置已保存并立即生效，之后新建的任务会使用新配置');
 
-      // 只对「本次改成真实调用」的 provider 自动测一次，演示模式没有可测的东西。
+      // 只对本次可实际调用的真实 provider 自动测一次，避免拿配置缺口或 mock 去请求外部服务。
       const realKinds = (Object.keys(payload) as ProviderKind[]).filter(
-        (kind) => saved[kind].mode === 'openai-compatible',
+        (kind) => saved[kind].ready,
       );
       await Promise.all(realKinds.map((kind) => runTest(kind, formsFrom(saved)[kind], 'after-save')));
     } catch (error) {

@@ -91,8 +91,21 @@ export interface TestConnectionResultDto {
   status: ConnectionTestStatus;
   /** 单行中文结论，直接展示给用户。 */
   message: string;
-  /** 失败的分类，用于前端决定提示语气（不是错误码，避免与服务端错误码混淆）。 */
-  reason: 'auth' | 'model' | 'endpoint' | 'rate_limited' | 'network' | 'timeout' | 'response' | null;
+  /**
+   * 失败的分类，用于前端决定提示语气（不是错误码，避免与服务端错误码混淆）。
+   * `permission` 与 `auth` 分开：密钥有效但无权对该资源执行该操作（典型是拿对话模型调语音接口），
+   * 报成「密钥无效」会把人引向换密钥这条错路。
+   */
+  reason:
+    | 'auth'
+    | 'permission'
+    | 'model'
+    | 'endpoint'
+    | 'rate_limited'
+    | 'network'
+    | 'timeout'
+    | 'response'
+    | null;
   latencyMs: number | null;
   /** 本轮实际使用的模型名（来自既有配置时回显，方便确认测的是哪一项）。 */
   model: string | null;

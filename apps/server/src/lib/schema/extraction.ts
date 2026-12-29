@@ -36,6 +36,14 @@ function invalid(message: string): AppError {
   return new AppError('LLM_FAILED', message);
 }
 
+/**
+ * 判断模型是否只回了一段可读文字（而不是 JSON）。
+ * 用非空字符串作为判据：对象/数组/数字都视为「结构化输出，只是结构不对」，仍走严格校验报错。
+ */
+export function isPlainTextReply(payload: unknown): payload is string {
+  return typeof payload === 'string' && payload.trim().length > 0;
+}
+
 function asRecord(value: unknown, path: string): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw invalid(`${path} 必须是 JSON 对象`);

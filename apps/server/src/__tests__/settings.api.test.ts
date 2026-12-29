@@ -85,6 +85,54 @@ describe('模型配置接口', () => {
     expect(after.body.data.providers).toEqual({ asr: 'mock', llm: 'real' });
   });
 
+  it('两个环节配置齐备后均可用；清空密钥或恢复配置后立即反映', async () => {
+    stored = realConfig();
+    const runtime = createAppRuntime({
+      settingsStore: () => stored,
+      settingsTestIntervalMs: 0,
+      uploadDir: join(tmpdir(), 'learnflow-settings-api'),
+    });
+    await runtime.settings.bootstrap();
+    const beforeUse = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(beforeUse.body.data.providers).toEqual({ asr: 'real', llm: 'real' });
+
+    await request(runtime.app).post('/api/v1/recordings').expect(400);
+    const ready = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(ready.body.data.providers).toEqual({ asr: 'real', llm: 'real' });
+
+    await request(runtime.app).put('/api/v1/settings').send({
+      asr: { mode: 'keep', baseUrl: 'https://api.siliconflow.cn/v1', apiKey: '', model: 'FunAudioLLM/SenseVoiceSmall' },
+    }).expect(200);
+    const afterClear = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(afterClear.body.data.providers).toEqual({ asr: 'mock', llm: 'real' });
+
+    await request(runtime.app).delete('/api/v1/settings').expect(200);
+    const reset = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(reset.body.data.providers).toEqual({ asr: 'mock', llm: 'mock' });
+  });
+
+  it('真实模式缺密钥时不算就绪，补齐密钥后无需等任务启动就恢复真实模式', async () => {
+    const config = realConfig();
+    config.llm.apiKey = '';
+    stored = config;
+    const runtime = createAppRuntime({
+      settingsStore: () => stored,
+      settingsTestIntervalMs: 0,
+      uploadDir: join(tmpdir(), 'learnflow-settings-api'),
+    });
+    await runtime.settings.bootstrap();
+    const before = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(before.body.data.providers).toEqual({ asr: 'real', llm: 'mock' });
+
+    await request(runtime.app).put('/api/v1/settings').send({
+      llm: { mode: 'keep', baseUrl: config.llm.baseUrl, apiKey: SECRET, model: config.llm.model },
+    }).expect(200);
+
+    const after = await request(runtime.app).get('/api/v1/health').expect(200);
+    expect(after.body.data.providers).toEqual({ asr: 'real', llm: 'real' });
+    expect(JSON.stringify(after.body)).not.toContain(SECRET);
+  });
+
   it('保存非法配置返回 400 与字段明细，且不改变当前配置', async () => {
     const context = await createRuntime();
     const response = await request(context.app)

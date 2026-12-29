@@ -7,7 +7,7 @@ import {
   testModelConnection,
 } from '../api/settings';
 
-/** 配置查询的 key：保存/清除后要一并刷新健康检查，演示模式横幅才会立刻消失。 */
+/** 配置查询的 key：保存/清除后一并刷新健康检查，让横幅按最新状态显隐。 */
 export const MODEL_SETTINGS_QUERY_KEY = ['model-settings'] as const;
 
 /**
@@ -26,10 +26,11 @@ export function useModelSettings() {
 function useRefreshAfterChange() {
   const queryClient = useQueryClient();
   return async () => {
-    // 保存后模式可能变化，健康检查（demo 横幅）必须同步刷新。
+    // 保存后模式可能变化，健康检查即使被别处标记为新鲜也必须重新获取。
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: MODEL_SETTINGS_QUERY_KEY }),
       queryClient.invalidateQueries({ queryKey: ['health'] }),
+      queryClient.refetchQueries({ queryKey: ['health'], stale: false }),
     ]);
   };
 }
