@@ -204,6 +204,23 @@ describe('createOpenAiCompatibleLlmProvider', () => {
     expect(error.message).toContain('balance is insufficient');
   });
 
+  it('OpenAI 风格嵌套 error.message 也带进消息', async () => {
+    const provider = createProvider(
+      async () =>
+        new Response(
+          JSON.stringify({
+            error: { code: 'invalid_api_key', message: 'Invalid token: unknown token' },
+          }),
+          { status: 401 },
+        ),
+    );
+    const error = await expectProviderError(
+      provider.completeJson({ systemPrompt: 's', userPrompt: 'u' }),
+    );
+    expect(error.reason).toContain('Invalid token');
+    expect(error.message).toContain('invalid_api_key');
+  });
+
   it('非 JSON 错误体不把原文写进消息', async () => {
     const provider = createProvider(
       async () => new Response('<html>gateway error</html>', { status: 502 }),
@@ -242,11 +259,69 @@ describe('createOpenAiCompatibleLlmProvider', () => {
           status: 200,
         }),
     );
-    const error = await expectProviderError(
-      provider.completeJson({ systemPrompt: 's', userPrompt: 'u' }),
+    await expect(provider.completeJson({ systemPrompt: 's', userPrompt: 'u' })).resolves.toEqual(
+      {},
     );
-    expect(error.kind).toBe('invalid_response');
-    expect(error.message).toContain('不是合法 JSON');
+  });
+
+  it('前后带解释时截取最外层 JSON 对象', async () => {
+    const provider = createProvider(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    '好的，结果如下：\n{"knowledgePoints":[],"todos":[],"flashcards":[]}\n如需调整请告诉我。',
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    await expect(provider.completeJson({ systemPrompt: 's', userPrompt: 'u' })).resolves.toEqual({
+      knowledgePoints: [],
+      todos: [],
+      flashcards: [],
+    });
+  });
+
+  it('截取 JSON 时不把字符串里的括号当成结构', async () => {
+    const provider = createProvider(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content:
+                    '结果：{"todos":[{"title":"复习{a}与[b]","detail":null,"flashcards":[]}],"flashcards":[],"knowledgePoints":[]}',
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    );
+    const payload = (await provider.completeJson({
+      systemPrompt: 's',
+      userPrompt: 'u',
+    })) as { todos: Array<{ title: string }> };
+    expect(payload.todos[0]?.title).toBe('复习{a}与[b]');
+  });
+
+  it('只回一段纯文字时按字符串返回，而不是抛 invalid_response', async () => {
+    const provider = createProvider(
+      async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: '你好，我是模型' } }] }), {
+          status: 200,
+        }),
+    );
+    await expect(provider.completeJson({ systemPrompt: 's', userPrompt: 'u' })).resolves.toBe(
+      '你好，我是模型',
+    );
   });
 
   it('缺少 choices / message / content 时按非法响应处理', async () => {

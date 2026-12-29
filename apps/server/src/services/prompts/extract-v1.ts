@@ -63,6 +63,16 @@ const SYSTEM_PROMPT = `你是 LearnFlow 的课堂学习内容抽取助手。你�
 - sourceSegmentId 必须是用户消息中某个分段对象的 id；无法确定来源时填 null，禁止编造 ID。
 - 当前不会提供知识点 ID，sourceKnowledgePointId 一律填 null。`;
 
+/**
+ * 连接测试复用的同一份 system 提示词。
+ *
+ * 测试必须带上完整字段契约：字段被省略时模型会漏掉 `title` 这类必填项，
+ * 于是一次「服务其实是通的」请求会被校验拒掉，误报成模型不可用。
+ */
+export function extractionSystemPrompt(): string {
+  return SYSTEM_PROMPT;
+}
+
 function normalizeTitle(title: string): string {
   const trimmed = title.trim();
   return trimmed || '未命名录音';

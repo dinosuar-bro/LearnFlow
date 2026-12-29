@@ -91,9 +91,82 @@ function invalidResponse(message: string, cause?: unknown): LlmProviderError {
   });
 }
 
+/** 去掉 Markdown 代码围栏：模型即便被要求「只输出 JSON」也常包一层 ```json。 */
+function stripFence(text: string): string | null {
+  const fenced = /^```[a-zA-Z]*\s*\n?([\s\S]*?)\n?\s*```$/u.exec(text);
+  const inner = fenced?.[1];
+  return inner ? inner.trim() : null;
+}
+
+/**
+ * 截取最外层对象或数组：容忍「好的，以下是 JSON：{...}」这类前后自带说明的回复。
+ * 从第一个 `{` / `[` 起按括号配对找结束位置，跳过字符串内部的括号与转义。
+ */
+function sliceBalancedJson(text: string): string | null {
+  const start = text.search(/[{[]/u);
+  if (start < 0) {
+    return null;
+  }
+  const stack: string[] = [];
+  let inString = false;
+  let escaped = false;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index] ?? '';
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (char === '\\') {
+        escaped = true;
+      } else if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      stack.push(char === '{' ? '}' : ']');
+    } else if (char === '}' || char === ']') {
+      if (stack.pop() !== char) {
+        return null;
+      }
+      if (stack.length === 0) {
+        return text.slice(start, index + 1);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * 把模型回复归一成可 `JSON.parse` 的文本。
+ *
+ * 不强求模型「只吐 JSON」：模型常附说明或代码围栏，而抽取链路真正需要的是那段 JSON。
+ * 依次尝试 原文 → 去围栏 → 截取最外层 JSON；全部失败才交回原文，由调用方决定怎么兜底。
+ */
+export function extractJsonText(content: string): string {
+  const trimmed = content.trim().replace(/^\uFEFF/, '');
+  const candidates = [trimmed, stripFence(trimmed), sliceBalancedJson(trimmed)];
+  for (const candidate of candidates) {
+    if (!candidate) {
+      continue;
+    }
+    try {
+      JSON.parse(candidate);
+      return candidate;
+    } catch {
+      // 不是合法 JSON，继续尝试下一种归一方式。
+    }
+  }
+  return trimmed;
+}
+
 /**
  * 从 OpenAI 兼容响应中取出 `choices[0].message.content` 并解析 JSON。
- * 只接受字符串内容与严格 JSON；带代码围栏或多余文本的响应按非法响应处理。
+ *
+ * 包一层代码围栏或前后带说明时先归一再解析。仍解析不出来时按**纯文本**返回字符串，
+ * 而不是抛 `invalid_response`：模型被直接对话时返回的是可读文字，
+ * 「服务不通」与「模型没按要求回 JSON」是两件事，后者由调用方决定是否降级处理。
  */
 function parseCompletion(payload: unknown): unknown {
   if (!isRecord(payload)) {
@@ -121,10 +194,15 @@ function parseCompletion(payload: unknown): unknown {
   }
 
   try {
-    return JSON.parse(content) as unknown;
-  } catch (error) {
-    throw invalidResponse('LLM 返回内容不是合法 JSON', error);
+    const parsed = JSON.parse(content) as unknown;
+    // 对方回复内容本身是 JSON，但不是业务对象时，仍按错误的结构交给调用方处理。
+    if (typeof parsed !== 'string' || !/\S/u.test(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // 自由文本由调用方决定是否降级。
   }
+  return content;
 }
 
 /**

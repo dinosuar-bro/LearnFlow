@@ -19,7 +19,10 @@ export interface LlmCompletionRequest {
 export interface LlmProvider {
   readonly name: string;
   readonly model: string | null;
-  /** JSON 模式补全；返回 `JSON.parse` 后的未知值，业务校验由调用方负责。 */
+  /**
+   * 请求结构化结果；优先返回 `JSON.parse` 后的未知值，业务校验由调用方负责。
+   * 模型只回了可读文字时返回该字符串：调用方需要自己决定降级还是报错，不能当成「服务不通」。
+   */
   completeJson(request: LlmCompletionRequest): Promise<unknown>;
 }
 
